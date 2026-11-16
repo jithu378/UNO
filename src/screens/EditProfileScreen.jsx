@@ -66,6 +66,12 @@ export default function EditProfileScreen({ profile, onSave, onCancel }) {
   return (
     <main className="profile-screen edit-profile-screen" aria-labelledby="edit-profile-title">
       <div className="profile-screen__lighting" aria-hidden="true" />
+      <button type="button" className="edit-profile-back" onClick={onCancel}>
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="m14.5 5-7 7 7 7M8 12h12" />
+        </svg>
+        <span>Back to Home</span>
+      </button>
       <div className="profile-layout edit-profile-layout">
         <header className="profile-intro edit-profile-intro">
           <img
@@ -74,12 +80,6 @@ export default function EditProfileScreen({ profile, onSave, onCancel }) {
             className="profile-intro__logo"
             draggable={false}
           />
-          <button type="button" className="edit-profile-back" onClick={onCancel}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="m14.5 5-7 7 7 7M8 12h12" />
-            </svg>
-            <span>Back to Home</span>
-          </button>
           <h1 className="profile-intro__title" id="edit-profile-title">
             EDIT PLAYER PROFILE
           </h1>
