@@ -56,9 +56,14 @@ export default function DOBScreen({ onComplete }) {
       return;
     }
 
+    if (!saveDOB(result.isoDate)) {
+      setError('Your date of birth could not be saved on this device. Please check your browser storage and try again.');
+      triggerShake();
+      return;
+    }
+
     setSubmitted(true);
     setError('');
-    saveDOB(result.isoDate);
     onComplete();
   }, [day, month, year, submitted, triggerShake, onComplete]);
 

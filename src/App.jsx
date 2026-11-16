@@ -1,43 +1,85 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import SplashScreen from './screens/SplashScreen.jsx';
 import LoadingScreen from './screens/LoadingScreen.jsx';
 import DOBScreen from './screens/DOBScreen.jsx';
+import ProfileScreen from './screens/ProfileScreen.jsx';
 import HomeScreen from './screens/HomeScreen.jsx';
 import FriendsScreen from './screens/FriendsScreen.jsx';
 import LandscapeGuard from './components/ui/LandscapeGuard.jsx';
 import { getDOB, isValidStoredDOB } from './utils/dobStorage.js';
+import { getProfileAvatarUrl } from './data/profileAvatars.js';
+import { generatePlayerId, getPlayerProfile } from './utils/playerProfileStorage.js';
 
 /* ── Application screens in flow order ───────────────────── */
 const SCREENS = {
   SPLASH:   'splash',
   LOADING:  'loading',
   DOB:      'dob',
+  PROFILE:  'profile',
   HOME:     'home',
   FRIENDS:  'friends',
 };
 
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState(SCREENS.SPLASH);
+  const [playerProfile, setPlayerProfile] = useState(null);
+  const [profileDraftId, setProfileDraftId] = useState('');
+  const profileDraftIdRef = useRef('');
 
   /* Navigate after splash completes */
   const handleSplashComplete = useCallback(() => {
     setCurrentScreen(SCREENS.LOADING);
   }, []);
 
-  /* Navigate after loading completes — check for stored DOB */
-  const handleLoadingComplete = useCallback(() => {
-    const stored = getDOB();
-    if (stored && isValidStoredDOB(stored)) {
-      // User has already completed DOB onboarding on this device
-      setCurrentScreen(SCREENS.HOME);
-    } else {
-      setCurrentScreen(SCREENS.DOB);
+  const openProfileCreation = useCallback(() => {
+    if (!profileDraftIdRef.current) {
+      profileDraftIdRef.current = generatePlayerId();
     }
+
+    setProfileDraftId(profileDraftIdRef.current);
+    setCurrentScreen(SCREENS.PROFILE);
   }, []);
 
-  /* Navigate after DOB submission */
+  /* Navigate after loading completes — require valid DOB and player profile */
+  const handleLoadingComplete = useCallback(() => {
+    const stored = getDOB();
+    const profile = getPlayerProfile();
+    if (!stored || !isValidStoredDOB(stored)) {
+      setCurrentScreen(SCREENS.DOB);
+      return;
+    }
+
+    if (profile) {
+      setPlayerProfile({
+        nickname: profile.nickname,
+        avatarUrl: getProfileAvatarUrl(profile.avatarId),
+      });
+      setCurrentScreen(SCREENS.HOME);
+    } else {
+      openProfileCreation();
+    }
+  }, [openProfileCreation]);
+
+  /* Continue to profile creation unless a valid profile is already saved */
   const handleDOBComplete = useCallback(() => {
-    // Valid DOB has been saved; proceed to the next stage in flow
+    const profile = getPlayerProfile();
+    if (profile) {
+      setPlayerProfile({
+        nickname: profile.nickname,
+        avatarUrl: getProfileAvatarUrl(profile.avatarId),
+      });
+      setCurrentScreen(SCREENS.HOME);
+      return;
+    }
+
+    openProfileCreation();
+  }, [openProfileCreation]);
+
+  const handleProfileComplete = useCallback((profile) => {
+    setPlayerProfile({
+      nickname: profile.nickname,
+      avatarUrl: getProfileAvatarUrl(profile.avatarId),
+    });
     setCurrentScreen(SCREENS.HOME);
   }, []);
 
@@ -60,10 +102,13 @@ export default function App() {
       {currentScreen === SCREENS.DOB && (
         <DOBScreen onComplete={handleDOBComplete} />
       )}
+      {currentScreen === SCREENS.PROFILE && (
+        <ProfileScreen playerId={profileDraftId} onComplete={handleProfileComplete} />
+      )}
       {currentScreen === SCREENS.HOME && (
         /* The real game home screen will mount here once implemented.
            Per AGENTS.md § 5, no placeholder content or dummy interfaces are rendered. */
-        <HomeScreen onPlayWithFriends={openFriends} />
+        <HomeScreen onPlayWithFriends={openFriends} playerProfile={playerProfile} />
       )}
       {currentScreen === SCREENS.FRIENDS && <FriendsScreen onBack={returnHome} />}
     </LandscapeGuard>
