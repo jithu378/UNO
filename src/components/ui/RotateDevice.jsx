@@ -1,24 +1,30 @@
 import { useEffect } from 'react';
-import { requestLandscapeLock, unlockOrientation } from '../../utils/orientation.js';
+import { requestLandscapeLock } from '../../utils/orientation.js';
 import './RotateDevice.css';
 
 /**
  * RotateDevice screen / overlay
  * Displayed when gameplay is opened or running in portrait orientation on a mobile device.
- * Automatically prompts the user to rotate their phone sideways.
+ * Prompts the user to turn their phone sideways.
+ * Also captures user tap/touch gesture to re-attempt programmatic fullscreen and landscape lock.
  *
  * @param {Object} props
  * @param {string} [props.className] - Optional custom CSS class
+ * @param {() => void} [props.onRetryUserGesture] - Optional callback triggered on user gesture
  */
-export default function RotateDevice({ className = '' }) {
-  // Attempt orientation lock upon mounting / display
+export default function RotateDevice({ className = '', onRetryUserGesture }) {
+  // Attempt orientation lock upon mounting
   useEffect(() => {
-    requestLandscapeLock();
-
-    return () => {
-      unlockOrientation();
-    };
+    requestLandscapeLock({ requestFs: true });
   }, []);
+
+  const handleInteraction = () => {
+    if (onRetryUserGesture) {
+      onRetryUserGesture();
+    } else {
+      requestLandscapeLock({ requestFs: true });
+    }
+  };
 
   return (
     <div
@@ -26,6 +32,8 @@ export default function RotateDevice({ className = '' }) {
       role="alert"
       aria-live="assertive"
       aria-label="Rotate device to landscape"
+      onClick={handleInteraction}
+      onTouchEnd={handleInteraction}
     >
       <div className="umo-rotate-device__bg" aria-hidden="true" />
 
@@ -109,3 +117,4 @@ export default function RotateDevice({ className = '' }) {
     </div>
   );
 }
+
