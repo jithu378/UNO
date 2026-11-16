@@ -56,6 +56,7 @@ export function useOrientation() {
 
     // Media query listener
     const mql = window.matchMedia('(orientation: landscape)');
+    const screenOrientation = window.screen?.orientation;
     if (mql.addEventListener) {
       mql.addEventListener('change', handleOrientationChange);
     } else if (mql.addListener) {
@@ -63,8 +64,8 @@ export function useOrientation() {
     }
 
     // Screen orientation event listener
-    if (window.screen && window.screen.orientation) {
-      window.screen.orientation.addEventListener('change', handleOrientationChange);
+    if (typeof screenOrientation?.addEventListener === 'function') {
+      screenOrientation.addEventListener('change', handleOrientationChange);
     }
 
     // Window events
@@ -81,8 +82,8 @@ export function useOrientation() {
         mql.removeListener(handleOrientationChange);
       }
 
-      if (window.screen && window.screen.orientation) {
-        window.screen.orientation.removeEventListener('change', handleOrientationChange);
+      if (typeof screenOrientation?.removeEventListener === 'function') {
+        screenOrientation.removeEventListener('change', handleOrientationChange);
       }
 
       window.removeEventListener('resize', handleOrientationChange);

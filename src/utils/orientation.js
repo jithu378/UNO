@@ -1,22 +1,65 @@
 /**
- * Screen orientation and fullscreen utilities for UMO
+ * Screen orientation and fullscreen utilities for UMO.
+ * Fullscreen and orientation locks are only requested from an explicit user gesture.
  */
 
+let fullscreenRequest = null;
+let fullscreenUnavailable = false;
+let orientationLockRequest = null;
+let orientationLockUnavailable = false;
+let orientationLockGeneration = 0;
+let orientationLockDesired = false;
+let orientationLockActive = false;
+let orientationSupportLogged = false;
+
+function hasUserActivation() {
+  const activation = typeof navigator !== 'undefined' ? navigator.userActivation : null;
+  return !activation || activation.isActive;
+}
+
+function getScreenOrientation() {
+  if (typeof window === 'undefined' || !window.screen) return null;
+  return window.screen.orientation ?? null;
+}
+
+function logFullscreenFailure(message, error) {
+  if (!import.meta.env?.DEV) return;
+
+  console.warn('[UMO Orientation] Fullscreen request was unavailable or rejected.', {
+    message,
+    name: error?.name ?? 'UnknownError',
+    isStandalone: isStandalonePWA(),
+    isFullscreen: isFullscreen(),
+  });
+}
+
+function logOrientationFailure(error) {
+  if (!import.meta.env?.DEV) return;
+
+  console.warn('[UMO Orientation] Landscape lock was rejected.', {
+    name: error?.name ?? 'UnknownError',
+    message: error?.message ?? 'No error message provided',
+    isStandalone: isStandalonePWA(),
+    isFullscreen: isFullscreen(),
+    isSecureContext: typeof window !== 'undefined' ? window.isSecureContext : false,
+  });
+}
+
 /**
- * Checks whether the app is currently running in standalone PWA mode.
+ * Checks whether the app is running as an installed standalone PWA.
  * @returns {boolean}
  */
 export function isStandalonePWA() {
   if (typeof window === 'undefined') return false;
-  return (
-    window.matchMedia('(display-mode: standalone)').matches ||
-    window.matchMedia('(display-mode: fullscreen)').matches ||
-    window.navigator.standalone === true
-  );
+  const standaloneDisplay =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(display-mode: standalone)').matches;
+
+  return standaloneDisplay || window.navigator.standalone === true;
 }
 
 /**
- * Checks if the document is currently in fullscreen mode.
+ * Checks whether the document is currently in fullscreen mode.
  * @returns {boolean}
  */
 export function isFullscreen() {
@@ -30,14 +73,23 @@ export function isFullscreen() {
 }
 
 /**
- * Requests fullscreen on the root document element.
- * Safe against environments where requestFullscreen is not supported or rejected.
- *
+ * Requests fullscreen only when invoked synchronously from a user gesture.
+ * @param {{ userGesture?: boolean }} [options]
  * @returns {Promise<boolean>}
  */
-export async function requestFullscreen() {
-  if (typeof document === 'undefined') return false;
-  if (isFullscreen()) return true;
+export function requestFullscreen({ userGesture = false } = {}) {
+  if (typeof document === 'undefined') return Promise.resolve(false);
+  if (isFullscreen()) return Promise.resolve(true);
+
+  if (!userGesture || !hasUserActivation()) {
+    if (import.meta.env?.DEV) {
+      console.info('[UMO Orientation] Fullscreen request skipped without an active user gesture.');
+    }
+    return Promise.resolve(false);
+  }
+
+  if (fullscreenRequest) return fullscreenRequest;
+  if (fullscreenUnavailable) return Promise.resolve(false);
 
   const docEl = document.documentElement;
   const requestMethod =
@@ -47,30 +99,46 @@ export async function requestFullscreen() {
     docEl.msRequestFullscreen;
 
   if (!requestMethod) {
-    if (import.meta.env?.DEV) {
-      console.warn('[UMO Orientation] Fullscreen API is not supported on this platform/browser.');
-    }
-    return false;
+    fullscreenUnavailable = true;
+    logFullscreenFailure('Fullscreen API is not supported in this browser context.');
+    return Promise.resolve(false);
   }
 
+  let nativeRequest;
   try {
-    await requestMethod.call(docEl);
-    return true;
-  } catch (err) {
-    if (import.meta.env?.DEV) {
-      console.warn('[UMO Orientation] requestFullscreen was rejected or blocked:', err);
-    }
-    return false;
+    nativeRequest = requestMethod.call(docEl);
+  } catch (error) {
+    fullscreenUnavailable = true;
+    logFullscreenFailure('Fullscreen request threw synchronously.', error);
+    return Promise.resolve(false);
   }
+
+  const trackedRequest = Promise.resolve(nativeRequest).then(
+    () => {
+      if (import.meta.env?.DEV) {
+        console.info('[UMO Orientation] Fullscreen enabled by user gesture.');
+      }
+      return true;
+    },
+    (error) => {
+      fullscreenUnavailable = true;
+      logFullscreenFailure('Browser rejected the user-initiated request.', error);
+      return false;
+    }
+  ).finally(() => {
+    if (fullscreenRequest === trackedRequest) fullscreenRequest = null;
+  });
+
+  fullscreenRequest = trackedRequest;
+  return trackedRequest;
 }
 
 /**
  * Exits fullscreen if currently active.
- *
  * @returns {Promise<boolean>}
  */
-export async function exitFullscreen() {
-  if (typeof document === 'undefined' || !isFullscreen()) return false;
+export function exitFullscreen() {
+  if (typeof document === 'undefined' || !isFullscreen()) return Promise.resolve(false);
 
   const exitMethod =
     document.exitFullscreen ||
@@ -78,100 +146,143 @@ export async function exitFullscreen() {
     document.mozCancelFullScreen ||
     document.msExitFullscreen;
 
-  if (!exitMethod) return false;
+  if (!exitMethod) return Promise.resolve(false);
 
+  let nativeExit;
   try {
-    await exitMethod.call(document);
-    return true;
-  } catch (err) {
-    if (import.meta.env?.DEV) {
-      console.warn('[UMO Orientation] exitFullscreen failed:', err);
-    }
-    return false;
+    nativeExit = exitMethod.call(document);
+  } catch (error) {
+    logFullscreenFailure('Exiting fullscreen threw synchronously.', error);
+    return Promise.resolve(false);
   }
+
+  return Promise.resolve(nativeExit).then(
+    () => true,
+    (error) => {
+      logFullscreenFailure('Browser rejected the fullscreen exit request.', error);
+      return false;
+    }
+  );
 }
 
 /**
- * Attempts to lock screen orientation to landscape automatically using the Screen Orientation API.
- * Handles fullscreen requirements (especially in standard Android Chrome tabs),
- * standalone PWA contexts, transient user gestures, and rejection errors.
+ * Attempts a landscape lock from an explicit user gesture.
+ * Fullscreen is requested first in a normal browser tab; standalone PWAs rely on
+ * their manifest orientation unless the user explicitly retries from the fallback.
  *
- * @param {Object} [options]
- * @param {boolean} [options.requestFs=true] Whether to attempt entering fullscreen if not already in fullscreen
- * @returns {Promise<boolean>} Whether the automatic landscape lock succeeded.
+ * @param {{ userGesture?: boolean }} [options]
+ * @returns {Promise<boolean>}
  */
-export async function requestLandscapeLock(options = {}) {
-  const { requestFs = true } = options;
-
-  if (
-    typeof window === 'undefined' ||
-    !window.screen ||
-    !window.screen.orientation ||
-    typeof window.screen.orientation.lock !== 'function'
-  ) {
+export function requestLandscapeLock({ userGesture = false } = {}) {
+  if (!userGesture || !hasUserActivation()) {
     if (import.meta.env?.DEV) {
-      console.info('[UMO Orientation] screen.orientation.lock is not supported in this browser context.');
+      console.info('[UMO Orientation] Landscape lock skipped without an active user gesture.');
     }
-    return false;
+    return Promise.resolve(false);
   }
 
-  // In Android Chrome outside of standalone mode, screen.orientation.lock() requires the document to be in fullscreen.
-  // In standalone mode or when requested, attempt to enter fullscreen first if not already active.
-  if (requestFs && !isFullscreen()) {
-    await requestFullscreen();
+  const screenOrientation = getScreenOrientation();
+  if (!screenOrientation || typeof screenOrientation.lock !== 'function') {
+    orientationLockUnavailable = true;
+    if (!orientationSupportLogged && import.meta.env?.DEV) {
+      console.info('[UMO Orientation] Screen Orientation lock API is not supported in this browser context.');
+      orientationSupportLogged = true;
+    }
+    return Promise.resolve(false);
   }
+
+  if (orientationLockUnavailable) return Promise.resolve(false);
+  if (orientationLockActive) return Promise.resolve(true);
+  if (orientationLockRequest) return orientationLockRequest;
+
+  const requestId = ++orientationLockGeneration;
+  orientationLockDesired = true;
+
+  const attempt = async () => {
+    let enteredFullscreenForRequest = false;
+    if (!isStandalonePWA() && !isFullscreen()) {
+      const fullscreenGranted = await requestFullscreen({ userGesture: true });
+      enteredFullscreenForRequest = fullscreenGranted && isFullscreen();
+    }
+
+    if (!orientationLockDesired || requestId !== orientationLockGeneration) return false;
+
+    try {
+      await screenOrientation.lock('landscape');
+
+      if (!orientationLockDesired || requestId !== orientationLockGeneration) {
+        if (!orientationLockDesired) releaseOrientationLock();
+        return false;
+      }
+
+      orientationLockActive = true;
+      if (import.meta.env?.DEV) {
+        console.info('[UMO Orientation] Landscape lock applied after user interaction.');
+      }
+      return true;
+    } catch (error) {
+      if (error?.name === 'AbortError') {
+        if (requestId === orientationLockGeneration) orientationLockDesired = false;
+        if (import.meta.env?.DEV) {
+          console.info('[UMO Orientation] Landscape lock was cancelled by a newer orientation state.');
+        }
+        return false;
+      }
+
+      if (error?.name === 'NotSupportedError') {
+        orientationLockUnavailable = true;
+        orientationLockDesired = false;
+      } else if (requestId === orientationLockGeneration) {
+        orientationLockDesired = false;
+      }
+
+      logOrientationFailure(error);
+      if (enteredFullscreenForRequest && requestId === orientationLockGeneration) {
+        void exitFullscreen();
+      }
+      return false;
+    }
+  };
+
+  const trackedRequest = attempt().finally(() => {
+    if (orientationLockRequest === trackedRequest) orientationLockRequest = null;
+  });
+
+  orientationLockRequest = trackedRequest;
+  return trackedRequest;
+}
+
+function releaseOrientationLock() {
+  const screenOrientation = getScreenOrientation();
+  if (!screenOrientation || typeof screenOrientation.unlock !== 'function') return;
 
   try {
-    // Attempt standard orientation lock
-    await window.screen.orientation.lock('landscape');
+    screenOrientation.unlock();
+    orientationLockActive = false;
     if (import.meta.env?.DEV) {
-      console.info('[UMO Orientation] Landscape orientation lock successfully applied.');
+      console.info('[UMO Orientation] Orientation lock released.');
     }
-    return true;
-  } catch (err) {
+  } catch (error) {
     if (import.meta.env?.DEV) {
-      console.warn('[UMO Orientation] screen.orientation.lock("landscape") rejected:', {
-        name: err.name,
-        message: err.message,
-        isFullscreen: isFullscreen(),
-        isStandalone: isStandalonePWA(),
+      console.warn('[UMO Orientation] Orientation unlock failed.', {
+        name: error?.name ?? 'UnknownError',
+        message: error?.message ?? 'No error message provided',
       });
     }
-    return false;
   }
 }
 
 /**
- * Releases the orientation lock and restores normal device orientation behavior.
- * Also optionally exits fullscreen if it was entered for gameplay.
- *
- * @param {Object} [options]
- * @param {boolean} [options.exitFs=false] Whether to exit fullscreen upon unlocking
+ * Releases any pending or active orientation lock.
+ * @param {{ exitFs?: boolean }} [options]
  */
-export function unlockOrientation(options = {}) {
-  const { exitFs = false } = options;
+export function unlockOrientation({ exitFs = false } = {}) {
+  orientationLockDesired = false;
+  orientationLockGeneration += 1;
 
-  if (
-    typeof window !== 'undefined' &&
-    window.screen &&
-    window.screen.orientation &&
-    typeof window.screen.orientation.unlock === 'function'
-  ) {
-    try {
-      window.screen.orientation.unlock();
-      if (import.meta.env?.DEV) {
-        console.info('[UMO Orientation] Orientation lock released.');
-      }
-    } catch (err) {
-      if (import.meta.env?.DEV) {
-        console.warn('[UMO Orientation] screen.orientation.unlock() error:', err);
-      }
-    }
+  if (orientationLockActive || orientationLockRequest) {
+    releaseOrientationLock();
   }
 
-  if (exitFs) {
-    exitFullscreen().catch(() => {});
-  }
+  if (exitFs) void exitFullscreen();
 }
-
-
