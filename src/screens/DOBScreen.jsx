@@ -1,5 +1,5 @@
 import { useState, useCallback, useId } from 'react';
-import SelectField from '../components/dob/SelectField.jsx';
+import Dropdown from '../components/ui/Dropdown.jsx';
 import { validateDOB, daysInMonth, MONTHS } from '../utils/dobValidation.js';
 import { saveDOB } from '../utils/dobStorage.js';
 import './DOBScreen.css';
@@ -106,28 +106,27 @@ export default function DOBScreen({ onComplete }) {
           noValidate
         >
           <div className="dob-fields">
-            <SelectField
+            <Dropdown
               label="Day"
               value={day}
               onChange={val => { setDay(val); setError(''); }}
               options={dayOptions}
               placeholder="Day"
-              inputMode="numeric"
             />
-            <SelectField
+            <Dropdown
               label="Month"
               value={month}
               onChange={handleMonthChange}
               options={MONTHS}
               placeholder="Month"
             />
-            <SelectField
+            <Dropdown
               label="Year"
               value={year}
               onChange={handleYearChange}
               options={yearOptions}
               placeholder="Year"
-              inputMode="numeric"
+              searchable={true}
             />
           </div>
 

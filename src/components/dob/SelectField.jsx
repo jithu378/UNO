@@ -1,11 +1,8 @@
-import { useId } from 'react';
-import './SelectField.css';
+import Dropdown from '../ui/Dropdown.jsx';
 
 /**
- * SelectField — a styled native select control.
- *
- * Uses native <select> for the best mobile keyboard/picker experience.
- * Custom styling is applied via CSS.
+ * SelectField — adapter for the global reusable Dropdown component
+ * to preserve compatibility across existing usages.
  */
 export default function SelectField({
   label,
@@ -13,35 +10,22 @@ export default function SelectField({
   onChange,
   options,
   placeholder,
+  disabled,
+  searchable,
+  className,
 }) {
-  const id = useId();
-
   return (
-    <div className="select-field">
-      <label className="select-field__label" htmlFor={id}>
-        {label}
-      </label>
-      <div className="select-field__wrapper">
-        <select
-          id={id}
-          className="select-field__select"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          aria-label={label}
-        >
-          <option value="" disabled>
-            {placeholder}
-          </option>
-          {options.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-        {/* Custom chevron */}
-        <span className="select-field__arrow" aria-hidden="true">▾</span>
-      </div>
-    </div>
+    <Dropdown
+      label={label}
+      value={value}
+      onChange={onChange}
+      options={options}
+      placeholder={placeholder}
+      disabled={disabled}
+      searchable={searchable}
+      className={className}
+    />
   );
 }
+
 
