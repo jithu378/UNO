@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback } from 'react';
+import { useEffect, useCallback } from 'react';
 import { useOrientation } from '../../hooks/useOrientation.js';
 import { requestLandscapeLock, unlockOrientation } from '../../utils/orientation.js';
 import RotateDevice from './RotateDevice.jsx';
@@ -6,10 +6,10 @@ import RotateDevice from './RotateDevice.jsx';
 /**
  * LandscapeGuard wrapper component.
  *
- * Wrap gameplay screens or card tables with <LandscapeGuard>{children}</LandscapeGuard>.
+ * Wraps UMO application content with landscape-orientation handling.
  *
  * Behavior:
- * 1. Upon mounting (entering gameplay), automatically attempts to lock orientation to landscape
+ * 1. Upon mounting, automatically attempts to lock orientation to landscape
  *    using the Screen Orientation API (attempting fullscreen where permitted/needed).
  * 2. In browsers where orientation.lock() is permitted and succeeds, the device automatically
  *    rotates to landscape without requiring manual player rotation.
@@ -17,14 +17,12 @@ import RotateDevice from './RotateDevice.jsx';
  *    or Android Chrome requiring a user gesture before fullscreen/lock), it renders <RotateDevice />.
  * 4. Tapping the RotateDevice overlay acts as a user gesture that re-triggers the landscape lock attempt.
  * 5. As soon as landscape orientation is detected (whether via auto-lock or manual turn),
- *    <RotateDevice /> immediately unmounts and gameplay children are displayed.
+ *    <RotateDevice /> immediately unmounts and application content is displayed.
  * 6. Keeps orientation state reactive and responsive across resizing and device rotations.
- * 7. Upon unmounting (exiting gameplay), releases the orientation lock via unlockOrientation()
- *    to restore normal orientation behavior across menus and other screens.
+ * 7. Upon unmounting, releases the orientation lock via unlockOrientation().
  */
 export default function LandscapeGuard({ children }) {
   const { requiresRotation, isLandscape } = useOrientation();
-  const lockAttemptedRef = useRef(false);
 
   const attemptLock = useCallback(() => {
     requestLandscapeLock({ requestFs: true }).catch(() => {
@@ -33,14 +31,12 @@ export default function LandscapeGuard({ children }) {
   }, []);
 
   useEffect(() => {
-    // Automatically attempt landscape lock upon entering gameplay
-    if (!lockAttemptedRef.current) {
-      lockAttemptedRef.current = true;
-      attemptLock();
-    }
+    // A new attempt is necessary after React Strict Mode's development-only
+    // effect cleanup, which releases the first lock before re-running this effect.
+    attemptLock();
 
     return () => {
-      // Release orientation lock and restore normal orientation behavior when leaving gameplay
+      // Release the application-wide lock when UMO unmounts.
       unlockOrientation({ exitFs: false });
     };
   }, [attemptLock]);

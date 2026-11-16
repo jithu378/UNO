@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react';
 import SplashScreen from './screens/SplashScreen.jsx';
 import LoadingScreen from './screens/LoadingScreen.jsx';
 import DOBScreen from './screens/DOBScreen.jsx';
+import LandscapeGuard from './components/ui/LandscapeGuard.jsx';
 import { getDOB, isValidStoredDOB } from './utils/dobStorage.js';
 
 /* ── Application screens in flow order ───────────────────── */
@@ -38,7 +39,7 @@ export default function App() {
   }, []);
 
   return (
-    <>
+    <LandscapeGuard>
       {currentScreen === SCREENS.SPLASH && (
         <SplashScreen onComplete={handleSplashComplete} />
       )}
@@ -53,6 +54,6 @@ export default function App() {
            Per AGENTS.md § 5, no placeholder content or dummy interfaces are rendered. */
         null
       )}
-    </>
+    </LandscapeGuard>
   );
 }

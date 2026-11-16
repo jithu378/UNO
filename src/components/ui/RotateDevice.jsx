@@ -4,7 +4,7 @@ import './RotateDevice.css';
 
 /**
  * RotateDevice screen / overlay
- * Displayed when gameplay is opened or running in portrait orientation on a mobile device.
+ * Displayed when UMO is opened in portrait orientation on a mobile device.
  * Prompts the user to turn their phone sideways.
  * Also captures user tap/touch gesture to re-attempt programmatic fullscreen and landscape lock.
  *
