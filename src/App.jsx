@@ -2,6 +2,8 @@ import { useState, useCallback } from 'react';
 import SplashScreen from './screens/SplashScreen.jsx';
 import LoadingScreen from './screens/LoadingScreen.jsx';
 import DOBScreen from './screens/DOBScreen.jsx';
+import HomeScreen from './screens/HomeScreen.jsx';
+import FriendsScreen from './screens/FriendsScreen.jsx';
 import LandscapeGuard from './components/ui/LandscapeGuard.jsx';
 import { getDOB, isValidStoredDOB } from './utils/dobStorage.js';
 
@@ -10,7 +12,8 @@ const SCREENS = {
   SPLASH:   'splash',
   LOADING:  'loading',
   DOB:      'dob',
-  HOME:     'home', // Destination for post-onboarding when implemented
+  HOME:     'home',
+  FRIENDS:  'friends',
 };
 
 export default function App() {
@@ -38,6 +41,14 @@ export default function App() {
     setCurrentScreen(SCREENS.HOME);
   }, []);
 
+  const openFriends = useCallback(() => {
+    setCurrentScreen(SCREENS.FRIENDS);
+  }, []);
+
+  const returnHome = useCallback(() => {
+    setCurrentScreen(SCREENS.HOME);
+  }, []);
+
   return (
     <LandscapeGuard>
       {currentScreen === SCREENS.SPLASH && (
@@ -52,8 +63,9 @@ export default function App() {
       {currentScreen === SCREENS.HOME && (
         /* The real game home screen will mount here once implemented.
            Per AGENTS.md § 5, no placeholder content or dummy interfaces are rendered. */
-        null
+        <HomeScreen onPlayWithFriends={openFriends} />
       )}
+      {currentScreen === SCREENS.FRIENDS && <FriendsScreen onBack={returnHome} />}
     </LandscapeGuard>
   );
 }
