@@ -190,6 +190,30 @@
 }
 
 @media (min-width: 1024px) and (min-height: 600px) {
+  .edit-profile-form .profile-avatar-grid {
+    grid-auto-rows: clamp(72px, 10vh, 92px);
+    column-gap: clamp(4px, 0.45vw, 7px);
+    row-gap: clamp(12px, 1.4vh, 16px);
+  }
+
+  .edit-profile-form .profile-avatar__image-frame {
+    width: clamp(60px, 8vh, 76px);
+    height: clamp(60px, 8vh, 76px);
+    padding: 3px;
+  }
+
+  .edit-profile-form .profile-avatar__check {
+    top: 4px;
+    right: 4px;
+    width: 19px;
+    height: 19px;
+  }
+
+  .edit-profile-form .profile-avatar__check svg {
+    width: 13px;
+    height: 13px;
+  }
+
   .edit-profile-preview {
     flex-direction: column;
     align-items: flex-start;

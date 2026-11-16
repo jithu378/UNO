@@ -130,10 +130,24 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.profile-avatar img {
-  width: min(100%, clamp(42px, 8vh, 64px));
-  height: 100%;
+.profile-avatar__image-frame {
+  display: grid;
+  place-items: center;
+  width: clamp(38px, 6vh, 52px);
+  height: clamp(38px, 6vh, 52px);
+  max-width: 100%;
+  max-height: 100%;
+  padding: 2px;
+}
+
+.profile-avatar__image-frame img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
   object-fit: contain;
+  object-position: center;
   filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.28));
   pointer-events: none;
 }
@@ -377,10 +391,6 @@
     gap: clamp(5px, 0.7vw, 8px);
   }
 
-  .profile-avatar img {
-    width: min(100%, clamp(38px, 6.5vh, 50px));
-  }
-
   .profile-field__input,
   .profile-id,
   .profile-id__value,
@@ -446,9 +456,6 @@
     gap: 8px;
   }
 
-  .profile-avatar img {
-    width: min(100%, 60px);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

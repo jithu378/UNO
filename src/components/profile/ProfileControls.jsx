@@ -22,7 +22,9 @@ export function ProfileAvatarPicker({
             aria-pressed={selectedAvatarId === avatar.id}
             onClick={() => onSelect(avatar.id)}
           >
-            <img src={avatar.src} alt="" draggable={false} />
+            <span className="profile-avatar__image-frame" aria-hidden="true">
+              <img src={avatar.src} alt="" draggable={false} />
+            </span>
             {selectedAvatarId === avatar.id && (
               <span className="profile-avatar__check" aria-hidden="true">
                 <svg viewBox="0 0 20 20" focusable="false">
