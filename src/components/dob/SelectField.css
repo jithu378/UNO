@@ -1,0 +1,72 @@
+/* ============================================================
+   UMO — SelectField component styles
+   ============================================================ */
+
+.select-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.select-field__label {
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--color-text-muted);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.select-field__wrapper {
+  position: relative;
+}
+
+.select-field__select {
+  width: 100%;
+  padding: 14px var(--space-md);
+  padding-right: 2rem;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1.5px solid rgba(255, 255, 255, 0.15);
+  border-radius: var(--radius-md);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-base);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    border-color var(--transition-fast),
+    background var(--transition-fast);
+  /* Mobile-friendly height */
+  min-height: 50px;
+  /* Remove default arrow */
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.select-field__select:focus {
+  outline: none;
+  border-color: var(--color-umo-red-light);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* Style the placeholder option */
+.select-field__select option[value=""] {
+  color: rgba(255, 255, 255, 0.4);
+}
+
+/* Style all options (native controls — limited cross-browser) */
+.select-field__select option {
+  background: #2C1010;
+  color: var(--color-text-primary);
+}
+
+/* Custom arrow */
+.select-field__arrow {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1;
+}
+

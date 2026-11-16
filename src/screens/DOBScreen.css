@@ -1,0 +1,169 @@
+/* ============================================================
+   UMO — DOB Screen styles
+   ============================================================ */
+
+/* ── Root container ─────────────────────────────────────── */
+.dob-screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background-color: var(--bg-dob);
+  animation: fadeIn 500ms ease both;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ── Background ─────────────────────────────────────────── */
+.dob-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.dob-bg__radial {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 80% 60% at 50% 20%, #3D1515 0%, #1A0A0A 70%);
+}
+
+/* ── Content container ──────────────────────────────────── */
+.dob-container {
+  position: relative;
+  z-index: var(--z-content);
+  width: 100%;
+  max-width: 420px;
+  padding: var(--space-2xl) var(--space-lg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-xl);
+  animation: slideUpFade 500ms ease both;
+}
+
+/* ── Header ─────────────────────────────────────────────── */
+.dob-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-md);
+  text-align: center;
+}
+
+.dob-logo {
+  width: clamp(80px, 30vw, 120px);
+  height: auto;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 16px rgba(192, 57, 43, 0.5));
+}
+
+.dob-title {
+  font-size: var(--font-size-2xl);
+  font-weight: 800;
+  color: var(--color-white);
+  letter-spacing: -0.02em;
+}
+
+.dob-subtitle {
+  font-size: var(--font-size-base);
+  color: var(--color-text-secondary);
+  line-height: var(--line-height-relaxed);
+}
+
+/* ── Form ───────────────────────────────────────────────── */
+.dob-form {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.dob-form--shake {
+  animation: shake 500ms ease;
+}
+
+/* ── Date fields row ────────────────────────────────────── */
+.dob-fields {
+  display: grid;
+  grid-template-columns: 1fr 2fr 1.5fr;
+  gap: var(--space-sm);
+  width: 100%;
+}
+
+/* ── Validation error ───────────────────────────────────── */
+.dob-error {
+  font-size: var(--font-size-sm);
+  color: #ff7070;
+  text-align: center;
+  padding: var(--space-sm) var(--space-md);
+  background: rgba(255, 60, 60, 0.1);
+  border: 1px solid rgba(255, 60, 60, 0.25);
+  border-radius: var(--radius-md);
+  animation: slideUpFade 200ms ease both;
+}
+
+/* ── Submit button ──────────────────────────────────────── */
+.dob-submit {
+  width: 100%;
+  padding: var(--space-md) var(--space-xl);
+  background: linear-gradient(135deg, var(--color-umo-red) 0%, var(--color-umo-red-dark) 100%);
+  color: var(--color-white);
+  font-size: var(--font-size-md);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  border-radius: var(--radius-xl);
+  border: none;
+  cursor: pointer;
+  transition:
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast),
+    background var(--transition-fast);
+  box-shadow: 0 4px 20px rgba(192, 57, 43, 0.4);
+  min-height: 52px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dob-submit:active {
+  transform: scale(0.97);
+  box-shadow: 0 2px 10px rgba(192, 57, 43, 0.3);
+}
+
+.dob-submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ── Privacy note ───────────────────────────────────────── */
+.dob-privacy {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  text-align: center;
+  line-height: var(--line-height-relaxed);
+  max-width: 280px;
+}
+
+/* ── Responsive ─────────────────────────────────────────── */
+@media (max-width: 360px) {
+  .dob-container {
+    padding: var(--space-xl) var(--space-md);
+    gap: var(--space-lg);
+  }
+
+  .dob-title {
+    font-size: var(--font-size-xl);
+  }
+
+  .dob-fields {
+    gap: var(--space-xs);
+  }
+}
+
+@media (min-height: 700px) {
+  .dob-container {
+    padding-top: var(--space-3xl);
+  }
+}
+

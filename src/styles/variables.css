@@ -1,0 +1,84 @@
+/* ============================================================
+   UMO — CSS Custom Properties
+   Design system tokens for the entire application
+   ============================================================ */
+
+:root {
+  /* ── Brand Colours ─────────────────────────────────────── */
+  --color-umo-red:         #C0392B;
+  --color-umo-red-dark:    #96281B;
+  --color-umo-red-deeper:  #6B1A12;
+  --color-umo-red-light:   #E74C3C;
+  --color-umo-red-glow:    rgba(192, 57, 43, 0.4);
+
+  --color-gold:            #F0C040;
+  --color-gold-light:      #FFD966;
+  --color-gold-dark:       #C9A227;
+  --color-gold-glow:       rgba(240, 192, 64, 0.35);
+
+  /* ── Neutrals ───────────────────────────────────────────── */
+  --color-white:           #FFFFFF;
+  --color-off-white:       #F5F0EB;
+  --color-dark:            #1A0A0A;
+  --color-dark-mid:        #2C1010;
+  --color-dark-surface:    #3D1515;
+  --color-text-primary:    #FFFFFF;
+  --color-text-secondary:  rgba(255, 255, 255, 0.75);
+  --color-text-muted:      rgba(255, 255, 255, 0.5);
+
+  /* ── Background ─────────────────────────────────────────── */
+  --bg-splash:             #FFFFFF;
+  --bg-loading:            #1A0A0A;
+  --bg-dob:                #1A0A0A;
+
+  /* ── Typography ─────────────────────────────────────────── */
+  --font-primary:          -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  --font-size-xs:          0.75rem;
+  --font-size-sm:          0.875rem;
+  --font-size-base:        1rem;
+  --font-size-md:          1.125rem;
+  --font-size-lg:          1.25rem;
+  --font-size-xl:          1.5rem;
+  --font-size-2xl:         2rem;
+  --font-size-3xl:         2.5rem;
+  --line-height-tight:     1.2;
+  --line-height-normal:    1.5;
+  --line-height-relaxed:   1.75;
+
+  /* ── Spacing ────────────────────────────────────────────── */
+  --space-xs:              0.25rem;
+  --space-sm:              0.5rem;
+  --space-md:              1rem;
+  --space-lg:              1.5rem;
+  --space-xl:              2rem;
+  --space-2xl:             3rem;
+  --space-3xl:             4rem;
+
+  /* ── Radii ──────────────────────────────────────────────── */
+  --radius-sm:             0.375rem;
+  --radius-md:             0.75rem;
+  --radius-lg:             1rem;
+  --radius-xl:             1.5rem;
+  --radius-full:           9999px;
+
+  /* ── Shadows ────────────────────────────────────────────── */
+  --shadow-card:           0 4px 24px rgba(0, 0, 0, 0.5);
+  --shadow-card-hover:     0 8px 40px rgba(0, 0, 0, 0.7);
+  --shadow-glow-red:       0 0 32px rgba(192, 57, 43, 0.5);
+  --shadow-glow-gold:      0 0 24px rgba(240, 192, 64, 0.4);
+
+  /* ── Transitions ────────────────────────────────────────── */
+  --transition-fast:       150ms ease;
+  --transition-normal:     250ms ease;
+  --transition-slow:       400ms ease;
+  --transition-screen:     600ms cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* ── Z-index layers ─────────────────────────────────────── */
+  --z-base:                0;
+  --z-cards:               10;
+  --z-content:             20;
+  --z-overlay:             30;
+  --z-modal:               40;
+  --z-toast:               50;
+}
+

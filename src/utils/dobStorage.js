@@ -1,0 +1,90 @@
+/* ============================================================
+   UMO — DOB Storage Utility
+   Manages date-of-birth persistence in localStorage
+   ============================================================ */
+
+const DOB_KEY = 'umo_user_dob_v1';
+
+/**
+ * Retrieve the stored DOB string from localStorage.
+ * Returns null if nothing is stored or on any error.
+ */
+export function getDOB() {
+  try {
+    const raw = localStorage.getItem(DOB_KEY);
+    return raw ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Persist a DOB string to localStorage.
+ * @param {string} isoDateString — YYYY-MM-DD format
+ */
+export function saveDOB(isoDateString) {
+  try {
+    localStorage.setItem(DOB_KEY, isoDateString);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Remove any stored DOB (e.g. via settings reset).
+ */
+export function clearDOB() {
+  try {
+    localStorage.removeItem(DOB_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Validate that a stored DOB string is a real, non-future calendar date.
+ * Rejects malformed or corrupted values.
+ * @param {string|null} stored
+ * @returns {boolean}
+ */
+export function isValidStoredDOB(stored) {
+  if (!stored || typeof stored !== 'string') return false;
+
+  // Must match YYYY-MM-DD exactly
+  const pattern = /^\d{4}-\d{2}-\d{2}$/;
+  if (!pattern.test(stored)) return false;
+
+  const date = new Date(stored + 'T00:00:00');
+  if (isNaN(date.getTime())) return false;
+
+  // Must not be in the future
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  if (date > today) return false;
+
+  // Must represent a real date (e.g. reject Feb 30)
+  const [year, month, day] = stored.split('-').map(Number);
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() + 1 !== month ||
+    date.getDate() !== day
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
+/**
+ * Parse a stored DOB string into a Date object.
+ * Returns null for invalid input.
+ * @param {string|null} stored
+ * @returns {Date|null}
+ */
+export function parseDOB(stored) {
+  if (!isValidStoredDOB(stored)) return null;
+  return new Date(stored + 'T00:00:00');
+}
+

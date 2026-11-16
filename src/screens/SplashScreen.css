@@ -1,0 +1,82 @@
+/* ============================================================
+   UMO — Splash Screen styles
+   ============================================================ */
+
+.splash-screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #ffffff;
+  z-index: var(--z-overlay);
+  /* Transition between phases */
+  transition: opacity 500ms ease;
+}
+
+.splash-screen--entering {
+  opacity: 1;
+}
+
+.splash-screen--holding {
+  opacity: 1;
+}
+
+.splash-screen--exiting {
+  opacity: 0;
+}
+
+/* ── Logo wrapper ───────────────────────────────────────── */
+.splash-logo-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 0 16px;
+  box-sizing: border-box;
+}
+
+.splash-logo {
+  /* Responsive sizing using clamp with responsive breakpoints */
+  width: clamp(240px, 78vw, 340px);
+  max-width: min(100%, calc(100vw - 32px));
+  max-height: 80vh;
+  aspect-ratio: 4 / 3;
+  height: auto;
+  object-fit: contain;
+  /* Animate in */
+  animation: splashLogoIn 700ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+/* Tablet (e.g. 768px -> ~400px) */
+@media (min-width: 481px) {
+  .splash-logo {
+    width: clamp(340px, 52vw, 420px);
+  }
+}
+
+/* Laptop / Desktop (e.g. 1366px -> 480-500px) */
+@media (min-width: 769px) {
+  .splash-logo {
+    width: clamp(420px, 35vw, 520px);
+  }
+}
+
+/* Large Desktop (e.g. 1920px -> ~540-560px) */
+@media (min-width: 1441px) {
+  .splash-logo {
+    width: clamp(520px, 28vw, 560px);
+  }
+}
+
+/* Respect reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  .splash-logo {
+    animation: none;
+    opacity: 1;
+  }
+  .splash-screen {
+    transition: none;
+  }
+}
+

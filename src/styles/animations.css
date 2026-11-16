@@ -1,0 +1,119 @@
+/* ============================================================
+   UMO — Animations
+   Reusable keyframes and motion utilities
+   ============================================================ */
+
+/* ── Screen transitions ─────────────────────────────────── */
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes fadeOut {
+  from { opacity: 1; }
+  to   { opacity: 0; }
+}
+
+@keyframes scaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes slideUpFade {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ── Loading screen ─────────────────────────────────────── */
+@keyframes float {
+  0%, 100% { transform: translateY(0px) rotate(var(--card-rotation, 0deg)); }
+  50%       { transform: translateY(var(--card-float-distance, -12px)) rotate(var(--card-rotation-mid, 2deg)); }
+}
+
+@keyframes floatReverse {
+  0%, 100% { transform: translateY(0px) rotate(var(--card-rotation, 0deg)); }
+  50%       { transform: translateY(var(--card-float-distance, 12px)) rotate(var(--card-rotation-mid, -2deg)); }
+}
+
+@keyframes shimmer {
+  0%   { background-position: -200% center; }
+  100% { background-position:  200% center; }
+}
+
+@keyframes progressPulse {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.6; }
+}
+
+@keyframes glowPulse {
+  0%, 100% { box-shadow: 0 0 20px rgba(192, 57, 43, 0.4); }
+  50%       { box-shadow: 0 0 40px rgba(192, 57, 43, 0.7), 0 0 60px rgba(192, 57, 43, 0.3); }
+}
+
+@keyframes goldGlow {
+  0%, 100% { text-shadow: 0 0 10px rgba(240, 192, 64, 0.5); }
+  50%       { text-shadow: 0 0 24px rgba(240, 192, 64, 0.9), 0 0 40px rgba(240, 192, 64, 0.4); }
+}
+
+@keyframes messageFade {
+  0%   { opacity: 0; transform: translateY(8px); }
+  15%  { opacity: 1; transform: translateY(0); }
+  80%  { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(-8px); }
+}
+
+@keyframes indeterminate {
+  0%   { left: -40%; width: 40%; }
+  60%  { left: 100%; width: 40%; }
+  100% { left: 100%; width: 40%; }
+}
+
+/* ── Splash screen ──────────────────────────────────────── */
+@keyframes splashLogoIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* ── DOB screen ─────────────────────────────────────────── */
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20%       { transform: translateX(-6px); }
+  40%       { transform: translateX(6px); }
+  60%       { transform: translateX(-4px); }
+  80%       { transform: translateX(4px); }
+}
+
+/* ── Reduced motion overrides ───────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration:   0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration:  0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+

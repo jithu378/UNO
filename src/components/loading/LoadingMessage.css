@@ -1,0 +1,41 @@
+/* ============================================================
+   UMO — Loading Message component styles
+   ============================================================ */
+
+.loading-message {
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.85);
+  text-align: center;
+  letter-spacing: 0.04em;
+  animation: loadingMessageFade 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  min-height: 1.4em;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+}
+
+@keyframes loadingMessageFade {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  80% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-message {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}

@@ -1,0 +1,451 @@
+/* ============================================================
+   UMO Shuffle Cards — Component Styles
+   Four custom UMO cards (Red, Blue, Green, Yellow) in a 3D shuffle animation
+   ============================================================ */
+
+.umo-shuffle-stage {
+  position: relative;
+  width: 100%;
+  max-width: 320px;
+  height: 150px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  perspective: 900px;
+  pointer-events: none;
+  user-select: none;
+}
+
+.umo-shuffle-deck {
+  position: relative;
+  width: 90px;
+  height: 130px;
+  transform-style: preserve-3d;
+}
+
+/* ── Individual Card Slots for Shuffling ──────────────────── */
+.umo-card-slot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  will-change: transform, z-index;
+}
+
+/* 4-phase shuffle loop (total 4.4s) */
+.umo-card-slot.slot-1 {
+  animation: shuffleSlot1 4.4s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+.umo-card-slot.slot-2 {
+  animation: shuffleSlot2 4.4s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+.umo-card-slot.slot-3 {
+  animation: shuffleSlot3 4.4s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+.umo-card-slot.slot-4 {
+  animation: shuffleSlot4 4.4s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+/* ── Card Face Styling ────────────────────────────────────── */
+.umo-card {
+  width: 100%;
+  height: 100%;
+  border-radius: 12px;
+  padding: 4px;
+  background: #ffffff;
+  box-shadow:
+    0 10px 24px -4px rgba(0, 0, 0, 0.6),
+    0 4px 10px rgba(0, 0, 0, 0.4),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.8);
+  transition: transform 0.2s ease;
+}
+
+.umo-card__inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 9px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+
+/* ── Card Color Schemes ───────────────────────────────────── */
+.umo-card--red .umo-card__inner {
+  background: radial-gradient(circle at 35% 30%, #ff4b4b 0%, #d31818 60%, #990000 100%);
+}
+
+.umo-card--blue .umo-card__inner {
+  background: radial-gradient(circle at 35% 30%, #3ca0ff 0%, #0c6bd8 60%, #004499 100%);
+}
+
+.umo-card--green .umo-card__inner {
+  background: radial-gradient(circle at 35% 30%, #4dd964 0%, #1f9d37 60%, #0f6620 100%);
+}
+
+.umo-card--yellow .umo-card__inner {
+  background: radial-gradient(circle at 35% 30%, #ffea55 0%, #f5ab00 60%, #c47c00 100%);
+}
+
+/* ── Corner Numbers / Icons ───────────────────────────────── */
+.umo-card__corner {
+  position: absolute;
+  font-family: -apple-system, BlinkMacSystemFont, 'Montserrat', 'Arial Black', sans-serif;
+  font-size: 13px;
+  font-weight: 900;
+  color: #ffffff;
+  line-height: 1;
+  text-shadow:
+    1px 1px 0 #000,
+    -1px -1px 0 #000,
+    1px -1px 0 #000,
+    -1px 1px 0 #000,
+    0 2px 4px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+.umo-card--yellow .umo-card__corner {
+  color: #ffffff;
+  text-shadow:
+    1px 1px 0 #8c5600,
+    -1px -1px 0 #8c5600,
+    1px -1px 0 #8c5600,
+    -1px 1px 0 #8c5600,
+    0 2px 4px rgba(0, 0, 0, 0.6);
+}
+
+.umo-card__corner--top-left {
+  top: 6px;
+  left: 7px;
+}
+
+.umo-card__corner--bottom-right {
+  bottom: 6px;
+  right: 7px;
+  transform: rotate(180deg);
+}
+
+/* ── Center White Oval ────────────────────────────────────── */
+.umo-card__center-oval {
+  width: 68px;
+  height: 48px;
+  background: #ffffff;
+  border-radius: 50%;
+  transform: rotate(-25deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.35),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.15);
+}
+
+.umo-card__center-value {
+  transform: rotate(25deg);
+  font-family: -apple-system, BlinkMacSystemFont, 'Montserrat', 'Arial Black', sans-serif;
+  font-size: 26px;
+  font-weight: 950;
+  line-height: 1;
+}
+
+.umo-card--red .umo-card__center-value {
+  color: #d31818;
+  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.2);
+}
+
+.umo-card--blue .umo-card__center-value {
+  color: #0c6bd8;
+  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.2);
+}
+
+.umo-card--green .umo-card__center-value {
+  color: #1f9d37;
+  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.2);
+}
+
+.umo-card--yellow .umo-card__center-value {
+  color: #ea9600;
+  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.25);
+}
+
+/* ── Gloss reflection ─────────────────────────────────────── */
+.umo-card__gloss {
+  position: absolute;
+  top: -20%;
+  left: -20%;
+  width: 140%;
+  height: 70%;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.5) 0%,
+    rgba(255, 255, 255, 0.15) 50%,
+    transparent 100%
+  );
+  border-radius: 50%;
+  transform: rotate(-20deg);
+  pointer-events: none;
+}
+
+/* ── Shuffle Keyframes ────────────────────────────────────── */
+/*
+   Choreography:
+   Cards circulate across 4 anchor positions:
+   Pos A (left):   translateX(-72px) rotate(-16deg) scale(0.92)  z: 10
+   Pos B (mid-L):  translateX(-24px) rotate(-6deg)  scale(0.97)  z: 20
+   Pos C (mid-R):  translateX(24px)  rotate(6deg)   scale(1.02)  z: 30
+   Pos D (right):  translateX(72px)  rotate(16deg)  scale(0.96)  z: 15
+
+   In transitions, the departing card swings out smoothly on the Z/X plane
+   with depth and returns into the stack.
+*/
+
+@keyframes shuffleSlot1 {
+  0%, 100% {
+    transform: translate3d(-70px, 0, -20px) rotate(-16deg) scale(0.92);
+    z-index: 10;
+  }
+  20% {
+    transform: translate3d(-105px, -18px, 40px) rotate(-24deg) scale(1.04);
+    z-index: 40;
+  }
+  25% {
+    transform: translate3d(-24px, -6px, 10px) rotate(-5deg) scale(0.98);
+    z-index: 25;
+  }
+  50% {
+    transform: translate3d(24px, 4px, 30px) rotate(6deg) scale(1.03);
+    z-index: 35;
+  }
+  75% {
+    transform: translate3d(70px, -2px, 0px) rotate(16deg) scale(0.95);
+    z-index: 15;
+  }
+}
+
+@keyframes shuffleSlot2 {
+  0%, 100% {
+    transform: translate3d(-24px, -6px, 10px) rotate(-5deg) scale(0.98);
+    z-index: 25;
+  }
+  25% {
+    transform: translate3d(24px, 4px, 30px) rotate(6deg) scale(1.03);
+    z-index: 35;
+  }
+  45% {
+    transform: translate3d(60px, -22px, 45px) rotate(22deg) scale(1.05);
+    z-index: 40;
+  }
+  50% {
+    transform: translate3d(70px, -2px, 0px) rotate(16deg) scale(0.95);
+    z-index: 15;
+  }
+  75% {
+    transform: translate3d(-70px, 0, -20px) rotate(-16deg) scale(0.92);
+    z-index: 10;
+  }
+}
+
+@keyframes shuffleSlot3 {
+  0%, 100% {
+    transform: translate3d(24px, 4px, 30px) rotate(6deg) scale(1.03);
+    z-index: 35;
+  }
+  25% {
+    transform: translate3d(70px, -2px, 0px) rotate(16deg) scale(0.95);
+    z-index: 15;
+  }
+  50% {
+    transform: translate3d(-70px, 0, -20px) rotate(-16deg) scale(0.92);
+    z-index: 10;
+  }
+  70% {
+    transform: translate3d(-100px, 20px, 40px) rotate(-22deg) scale(1.04);
+    z-index: 40;
+  }
+  75% {
+    transform: translate3d(-24px, -6px, 10px) rotate(-5deg) scale(0.98);
+    z-index: 25;
+  }
+}
+
+@keyframes shuffleSlot4 {
+  0%, 100% {
+    transform: translate3d(70px, -2px, 0px) rotate(16deg) scale(0.95);
+    z-index: 15;
+  }
+  25% {
+    transform: translate3d(-70px, 0, -20px) rotate(-16deg) scale(0.92);
+    z-index: 10;
+  }
+  50% {
+    transform: translate3d(-24px, -6px, 10px) rotate(-5deg) scale(0.98);
+    z-index: 25;
+  }
+  75% {
+    transform: translate3d(24px, 4px, 30px) rotate(6deg) scale(1.03);
+    z-index: 35;
+  }
+  95% {
+    transform: translate3d(105px, -16px, 50px) rotate(26deg) scale(1.05);
+    z-index: 40;
+  }
+}
+
+/* ── Mobile & Reduced Motion ──────────────────────────────── */
+@media (max-width: 480px) {
+  .umo-shuffle-stage {
+    height: 135px;
+    max-width: 290px;
+  }
+
+  .umo-shuffle-deck {
+    width: 78px;
+    height: 114px;
+  }
+
+  .umo-card {
+    border-radius: 10px;
+    padding: 3.5px;
+  }
+
+  .umo-card__inner {
+    border-radius: 7.5px;
+  }
+
+  .umo-card__center-oval {
+    width: 58px;
+    height: 40px;
+  }
+
+  .umo-card__center-value {
+    font-size: 22px;
+  }
+
+  .umo-card__corner {
+    font-size: 11px;
+  }
+
+  .umo-card__corner--top-left {
+    top: 5px;
+    left: 6px;
+  }
+
+  .umo-card__corner--bottom-right {
+    bottom: 5px;
+    right: 6px;
+  }
+
+  @keyframes shuffleSlot1 {
+    0%, 100% {
+      transform: translate3d(-56px, 0, -15px) rotate(-15deg) scale(0.92);
+      z-index: 10;
+    }
+    20% {
+      transform: translate3d(-85px, -14px, 30px) rotate(-20deg) scale(1.03);
+      z-index: 40;
+    }
+    25% {
+      transform: translate3d(-20px, -4px, 10px) rotate(-5deg) scale(0.98);
+      z-index: 25;
+    }
+    50% {
+      transform: translate3d(20px, 3px, 20px) rotate(5deg) scale(1.02);
+      z-index: 35;
+    }
+    75% {
+      transform: translate3d(56px, -2px, 0px) rotate(15deg) scale(0.95);
+      z-index: 15;
+    }
+  }
+
+  @keyframes shuffleSlot2 {
+    0%, 100% {
+      transform: translate3d(-20px, -4px, 10px) rotate(-5deg) scale(0.98);
+      z-index: 25;
+    }
+    25% {
+      transform: translate3d(20px, 3px, 20px) rotate(5deg) scale(1.02);
+      z-index: 35;
+    }
+    45% {
+      transform: translate3d(50px, -18px, 35px) rotate(18deg) scale(1.04);
+      z-index: 40;
+    }
+    50% {
+      transform: translate3d(56px, -2px, 0px) rotate(15deg) scale(0.95);
+      z-index: 15;
+    }
+    75% {
+      transform: translate3d(-56px, 0, -15px) rotate(-15deg) scale(0.92);
+      z-index: 10;
+    }
+  }
+
+  @keyframes shuffleSlot3 {
+    0%, 100% {
+      transform: translate3d(20px, 3px, 20px) rotate(5deg) scale(1.02);
+      z-index: 35;
+    }
+    25% {
+      transform: translate3d(56px, -2px, 0px) rotate(15deg) scale(0.95);
+      z-index: 15;
+    }
+    50% {
+      transform: translate3d(-56px, 0, -15px) rotate(-15deg) scale(0.92);
+      z-index: 10;
+    }
+    70% {
+      transform: translate3d(-80px, 16px, 30px) rotate(-18deg) scale(1.03);
+      z-index: 40;
+    }
+    75% {
+      transform: translate3d(-20px, -4px, 10px) rotate(-5deg) scale(0.98);
+      z-index: 25;
+    }
+  }
+
+  @keyframes shuffleSlot4 {
+    0%, 100% {
+      transform: translate3d(56px, -2px, 0px) rotate(15deg) scale(0.95);
+      z-index: 15;
+    }
+    25% {
+      transform: translate3d(-56px, 0, -15px) rotate(-15deg) scale(0.92);
+      z-index: 10;
+    }
+    50% {
+      transform: translate3d(-20px, -4px, 10px) rotate(-5deg) scale(0.98);
+      z-index: 25;
+    }
+    75% {
+      transform: translate3d(20px, 3px, 20px) rotate(5deg) scale(1.02);
+      z-index: 35;
+    }
+    95% {
+      transform: translate3d(85px, -14px, 35px) rotate(22deg) scale(1.04);
+      z-index: 40;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .umo-card-slot.slot-1,
+  .umo-card-slot.slot-2,
+  .umo-card-slot.slot-3,
+  .umo-card-slot.slot-4 {
+    animation: none;
+  }
+
+  .umo-card-slot.slot-1 { transform: translate3d(-60px, 0, 0) rotate(-12deg); z-index: 1; }
+  .umo-card-slot.slot-2 { transform: translate3d(-20px, 0, 0) rotate(-4deg); z-index: 2; }
+  .umo-card-slot.slot-3 { transform: translate3d(20px, 0, 0) rotate(4deg); z-index: 3; }
+  .umo-card-slot.slot-4 { transform: translate3d(60px, 0, 0) rotate(12deg); z-index: 4; }
+}
+

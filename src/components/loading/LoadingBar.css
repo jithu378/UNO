@@ -1,0 +1,74 @@
+/* ============================================================
+   UMO — Loading Bar component styles
+   ============================================================ */
+
+.loading-bar-container {
+  width: 100%;
+  padding: 2px;
+}
+
+.loading-bar-track {
+  width: 100%;
+  height: 8px;
+  background: rgba(18, 5, 5, 0.75);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+  position: relative;
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.8),
+    0 1px 0 rgba(255, 255, 255, 0.08),
+    0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+.loading-bar-fill {
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: linear-gradient(
+    90deg,
+    #c0392b 0%,
+    #e74c3c 25%,
+    #f0c040 50%,
+    #2ecc71 75%,
+    #3498db 100%
+  );
+  background-size: 200% 100%;
+  animation: loadingShimmer 2.2s linear infinite;
+  /* Smooth width transitions */
+  transition: width 220ms cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow:
+    0 0 12px rgba(240, 192, 64, 0.55),
+    0 0 4px rgba(255, 255, 255, 0.6);
+  min-width: 6px;
+  position: relative;
+}
+
+.loading-bar-fill__glow-edge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 14px;
+  height: 100%;
+  background: radial-gradient(
+    circle at right center,
+    rgba(255, 255, 255, 0.9) 0%,
+    rgba(255, 215, 0, 0.5) 40%,
+    transparent 100%
+  );
+  border-radius: var(--radius-full);
+}
+
+@keyframes loadingShimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-bar-fill {
+    animation: none;
+    transition: none;
+  }
+}
