@@ -3,6 +3,7 @@ import SplashScreen from './screens/SplashScreen.jsx';
 import LoadingScreen from './screens/LoadingScreen.jsx';
 import DOBScreen from './screens/DOBScreen.jsx';
 import ProfileScreen from './screens/ProfileScreen.jsx';
+import EditProfileScreen from './screens/EditProfileScreen.jsx';
 import HomeScreen from './screens/HomeScreen.jsx';
 import FriendsScreen from './screens/FriendsScreen.jsx';
 import LandscapeGuard from './components/ui/LandscapeGuard.jsx';
@@ -16,9 +17,17 @@ const SCREENS = {
   LOADING:  'loading',
   DOB:      'dob',
   PROFILE:  'profile',
+  EDIT_PROFILE: 'edit-profile',
   HOME:     'home',
   FRIENDS:  'friends',
 };
+
+function addAvatarUrl(profile) {
+  return {
+    ...profile,
+    avatarUrl: getProfileAvatarUrl(profile.avatarId),
+  };
+}
 
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState(SCREENS.SPLASH);
@@ -50,10 +59,7 @@ export default function App() {
     }
 
     if (profile) {
-      setPlayerProfile({
-        nickname: profile.nickname,
-        avatarUrl: getProfileAvatarUrl(profile.avatarId),
-      });
+      setPlayerProfile(addAvatarUrl(profile));
       setCurrentScreen(SCREENS.HOME);
     } else {
       openProfileCreation();
@@ -64,10 +70,7 @@ export default function App() {
   const handleDOBComplete = useCallback(() => {
     const profile = getPlayerProfile();
     if (profile) {
-      setPlayerProfile({
-        nickname: profile.nickname,
-        avatarUrl: getProfileAvatarUrl(profile.avatarId),
-      });
+      setPlayerProfile(addAvatarUrl(profile));
       setCurrentScreen(SCREENS.HOME);
       return;
     }
@@ -76,10 +79,23 @@ export default function App() {
   }, [openProfileCreation]);
 
   const handleProfileComplete = useCallback((profile) => {
-    setPlayerProfile({
-      nickname: profile.nickname,
-      avatarUrl: getProfileAvatarUrl(profile.avatarId),
-    });
+    setPlayerProfile(addAvatarUrl(profile));
+    setCurrentScreen(SCREENS.HOME);
+  }, []);
+
+  const openEditProfile = useCallback(() => {
+    const profile = getPlayerProfile();
+    if (!profile) {
+      openProfileCreation();
+      return;
+    }
+
+    setPlayerProfile(addAvatarUrl(profile));
+    setCurrentScreen(SCREENS.EDIT_PROFILE);
+  }, [openProfileCreation]);
+
+  const handleProfileEditComplete = useCallback((profile) => {
+    setPlayerProfile(addAvatarUrl(profile));
     setCurrentScreen(SCREENS.HOME);
   }, []);
 
@@ -105,10 +121,21 @@ export default function App() {
       {currentScreen === SCREENS.PROFILE && (
         <ProfileScreen playerId={profileDraftId} onComplete={handleProfileComplete} />
       )}
+      {currentScreen === SCREENS.EDIT_PROFILE && (
+        <EditProfileScreen
+          profile={playerProfile}
+          onSave={handleProfileEditComplete}
+          onCancel={returnHome}
+        />
+      )}
       {currentScreen === SCREENS.HOME && (
         /* The real game home screen will mount here once implemented.
            Per AGENTS.md § 5, no placeholder content or dummy interfaces are rendered. */
-        <HomeScreen onPlayWithFriends={openFriends} playerProfile={playerProfile} />
+        <HomeScreen
+          onPlayWithFriends={openFriends}
+          onEditProfile={openEditProfile}
+          playerProfile={playerProfile}
+        />
       )}
       {currentScreen === SCREENS.FRIENDS && <FriendsScreen onBack={returnHome} />}
     </LandscapeGuard>

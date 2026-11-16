@@ -41,6 +41,21 @@ export function isValidPlayerProfile(profile) {
   return Number.isFinite(createdAt.getTime()) && createdAt.toISOString() === profile.createdAt;
 }
 
+export function validateProfileNickname(value) {
+  const nickname = typeof value === 'string' ? value.trim() : '';
+  const nicknameLength = Array.from(nickname).length;
+
+  if (!nickname) {
+    return { valid: false, nickname, error: 'Enter a nickname to continue.' };
+  }
+
+  if (nicknameLength > MAX_NICKNAME_LENGTH) {
+    return { valid: false, nickname, error: `Use ${MAX_NICKNAME_LENGTH} characters or fewer.` };
+  }
+
+  return { valid: true, nickname };
+}
+
 export function getPlayerProfile() {
   let raw;
 

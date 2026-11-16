@@ -1,13 +1,16 @@
 import { useState } from 'react';
-import { PROFILE_AVATARS } from '../data/profileAvatars.js';
-import { MAX_NICKNAME_LENGTH, savePlayerProfile } from '../utils/playerProfileStorage.js';
+import { ProfileAvatarPicker, ProfilePlayerId } from '../components/profile/ProfileControls.jsx';
+import {
+  MAX_NICKNAME_LENGTH,
+  savePlayerProfile,
+  validateProfileNickname,
+} from '../utils/playerProfileStorage.js';
 import './ProfileScreen.css';
 
 export default function ProfileScreen({ playerId, onComplete }) {
   const [nickname, setNickname] = useState('');
   const [selectedAvatarId, setSelectedAvatarId] = useState('');
   const [error, setError] = useState(null);
-  const [copyStatus, setCopyStatus] = useState('');
 
   function handleNicknameChange(event) {
     const nextNickname = Array.from(event.target.value)
@@ -22,34 +25,12 @@ export default function ProfileScreen({ playerId, onComplete }) {
     setError(current => current?.field === 'avatar' || current?.field === 'form' ? null : current);
   }
 
-  async function handleCopyPlayerId() {
-    if (!globalThis.navigator?.clipboard?.writeText) {
-      setCopyStatus('Clipboard access is unavailable in this browser.');
-      return;
-    }
-
-    try {
-      await globalThis.navigator.clipboard.writeText(playerId);
-      setCopyStatus('Player ID copied.');
-    } catch (copyError) {
-      console.error('Unable to copy the UMO player ID.', copyError);
-      setCopyStatus('Could not copy the Player ID. You can select and copy it manually.');
-    }
-  }
-
   function handleSubmit(event) {
     event.preventDefault();
 
-    const trimmedNickname = nickname.trim();
-    const nicknameLength = Array.from(trimmedNickname).length;
-
-    if (!trimmedNickname) {
-      setError({ field: 'nickname', message: 'Enter a nickname to continue.' });
-      return;
-    }
-
-    if (nicknameLength > MAX_NICKNAME_LENGTH) {
-      setError({ field: 'nickname', message: `Use ${MAX_NICKNAME_LENGTH} characters or fewer.` });
+    const validation = validateProfileNickname(nickname);
+    if (!validation.valid) {
+      setError({ field: 'nickname', message: validation.error });
       return;
     }
 
@@ -65,7 +46,7 @@ export default function ProfileScreen({ playerId, onComplete }) {
 
     const result = savePlayerProfile({
       playerId,
-      nickname: trimmedNickname,
+      nickname: validation.nickname,
       avatarId: selectedAvatarId,
     });
 
@@ -99,32 +80,10 @@ export default function ProfileScreen({ playerId, onComplete }) {
         </header>
 
         <form className="profile-form" onSubmit={handleSubmit} noValidate>
-          <section className="profile-avatar-section" aria-labelledby="profile-avatar-heading">
-            <h2 className="profile-section-heading" id="profile-avatar-heading">
-              Choose an avatar
-            </h2>
-            <div className="profile-avatar-grid" role="group" aria-labelledby="profile-avatar-heading">
-              {PROFILE_AVATARS.map(avatar => (
-                <button
-                  type="button"
-                  className={`profile-avatar${selectedAvatarId === avatar.id ? ' profile-avatar--selected' : ''}`}
-                  key={avatar.id}
-                  aria-label={`Select ${avatar.label}`}
-                  aria-pressed={selectedAvatarId === avatar.id}
-                  onClick={() => handleAvatarSelect(avatar.id)}
-                >
-                  <img src={avatar.src} alt="" draggable={false} />
-                  {selectedAvatarId === avatar.id && (
-                    <span className="profile-avatar__check" aria-hidden="true">
-                      <svg viewBox="0 0 20 20" focusable="false">
-                        <path d="m4 10 4 4 8-8" />
-                      </svg>
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
-          </section>
+          <ProfileAvatarPicker
+            selectedAvatarId={selectedAvatarId}
+            onSelect={handleAvatarSelect}
+          />
 
           <div className="profile-field">
             <label className="profile-field__label" htmlFor="profile-nickname">
@@ -146,32 +105,7 @@ export default function ProfileScreen({ playerId, onComplete }) {
             />
           </div>
 
-          <div className="profile-field">
-            <span className="profile-field__label" id="profile-player-id-label">
-              Player ID
-            </span>
-            <div className="profile-id">
-              <output className="profile-id__value" aria-labelledby="profile-player-id-label">
-                {playerId}
-              </output>
-              <button
-                type="button"
-                className="profile-id__copy"
-                onClick={handleCopyPlayerId}
-                aria-label="Copy Player ID"
-                title="Copy Player ID"
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                  <rect x="8" y="8" width="12" height="13" rx="2" />
-                  <path d="M16 8V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2" />
-                </svg>
-                <span>Copy</span>
-              </button>
-            </div>
-            <span className="profile-id__status" aria-live="polite">
-              {copyStatus}
-            </span>
-          </div>
+          <ProfilePlayerId playerId={playerId} />
 
           {error && (
             <p className="profile-error" id={nicknameErrorId} role="alert">

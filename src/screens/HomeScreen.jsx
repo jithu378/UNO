@@ -1,10 +1,16 @@
 import './HomeScreen.css';
 
-function PlayerProfile({ nickname = 'Guest', avatarUrl }) {
+function PlayerProfile({ nickname = 'Guest', avatarUrl, onClick }) {
   const displayName = typeof nickname === 'string' && nickname.trim() ? nickname.trim() : 'Guest';
 
   return (
-    <div className="home-profile" role="group" aria-label={`Player profile: ${displayName}`}>
+    <button
+      type="button"
+      className="home-profile"
+      onClick={onClick}
+      aria-label={`Edit player profile: ${displayName}`}
+      title="Edit player profile"
+    >
       <span className="home-profile__avatar" aria-hidden="true">
         {avatarUrl ? (
           <img src={avatarUrl} alt="" draggable={false} />
@@ -16,16 +22,17 @@ function PlayerProfile({ nickname = 'Guest', avatarUrl }) {
         )}
       </span>
       <span className="home-profile__name">{displayName}</span>
-    </div>
+    </button>
   );
 }
 
-export default function HomeScreen({ onPlayWithFriends, playerProfile }) {
+export default function HomeScreen({ onPlayWithFriends, onEditProfile, playerProfile }) {
   return (
     <main className="home-screen" aria-label="UMO home">
       <PlayerProfile
         nickname={playerProfile?.nickname}
         avatarUrl={playerProfile?.avatarUrl}
+        onClick={onEditProfile}
       />
       <button
         type="button"
