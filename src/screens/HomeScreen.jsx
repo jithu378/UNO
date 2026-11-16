@@ -26,7 +26,7 @@ function PlayerProfile({ nickname = 'Guest', avatarUrl, onClick }) {
   );
 }
 
-export default function HomeScreen({ onPlayWithFriends, onEditProfile, playerProfile }) {
+export default function HomeScreen({ onPlayWithFriends, onFriends, onEditProfile, playerProfile }) {
   return (
     <main className="home-screen" aria-label="UMO home">
       <div className="home-screen__symbols" aria-hidden="true">
@@ -93,6 +93,21 @@ export default function HomeScreen({ onPlayWithFriends, onEditProfile, playerPro
             <span className="home-play-card__card-symbol">⊘</span>
           </span>
         </span>
+      </button>
+      <button
+        type="button"
+        className="home-friends-button"
+        onClick={onFriends}
+        aria-label="Friends"
+      >
+        <span className="home-friends-button__icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" focusable="false">
+            <circle cx="9" cy="8" r="3" />
+            <path d="M3.5 19v-1.2A4.8 4.8 0 0 1 8.3 13h1.4a4.8 4.8 0 0 1 4.8 4.8V19z" />
+            <path d="M16 5.2a2.8 2.8 0 0 1 0 5.5M16.4 13h.3a4.3 4.3 0 0 1 4.3 4.3V19h-4" />
+          </svg>
+        </span>
+        <span>Friends</span>
       </button>
     </main>
   );

@@ -6,6 +6,7 @@ import ProfileScreen from './screens/ProfileScreen.jsx';
 import EditProfileScreen from './screens/EditProfileScreen.jsx';
 import HomeScreen from './screens/HomeScreen.jsx';
 import FriendsScreen from './screens/FriendsScreen.jsx';
+import FriendsHubScreen from './screens/FriendsHubScreen.jsx';
 import LandscapeGuard from './components/ui/LandscapeGuard.jsx';
 import { getDOB, isValidStoredDOB } from './utils/dobStorage.js';
 import { getProfileAvatarUrl } from './data/profileAvatars.js';
@@ -20,6 +21,7 @@ const SCREENS = {
   EDIT_PROFILE: 'edit-profile',
   HOME:     'home',
   FRIENDS:  'friends',
+  PLAY_WITH_FRIENDS: 'play-with-friends',
 };
 
 function addAvatarUrl(profile) {
@@ -103,6 +105,10 @@ export default function App() {
     setCurrentScreen(SCREENS.FRIENDS);
   }, []);
 
+  const openPlayWithFriends = useCallback(() => {
+    setCurrentScreen(SCREENS.PLAY_WITH_FRIENDS);
+  }, []);
+
   const returnHome = useCallback(() => {
     setCurrentScreen(SCREENS.HOME);
   }, []);
@@ -132,12 +138,14 @@ export default function App() {
         /* The real game home screen will mount here once implemented.
            Per AGENTS.md § 5, no placeholder content or dummy interfaces are rendered. */
         <HomeScreen
-          onPlayWithFriends={openFriends}
+          onPlayWithFriends={openPlayWithFriends}
+          onFriends={openFriends}
           onEditProfile={openEditProfile}
           playerProfile={playerProfile}
         />
       )}
-      {currentScreen === SCREENS.FRIENDS && <FriendsScreen onBack={returnHome} />}
+      {currentScreen === SCREENS.FRIENDS && <FriendsHubScreen onBack={returnHome} />}
+      {currentScreen === SCREENS.PLAY_WITH_FRIENDS && <FriendsScreen onBack={returnHome} />}
     </LandscapeGuard>
   );
 }
