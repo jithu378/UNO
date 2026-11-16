@@ -6,6 +6,8 @@
 .dob-screen {
   position: fixed;
   inset: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -164,6 +166,129 @@
 @media (min-height: 700px) {
   .dob-container {
     padding-top: var(--space-3xl);
+  }
+}
+
+/* Compact, landscape-first onboarding for mobile viewports. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .dob-screen {
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow: hidden;
+    padding:
+      max(10px, env(safe-area-inset-top))
+      max(12px, env(safe-area-inset-right))
+      max(10px, env(safe-area-inset-bottom))
+      max(12px, env(safe-area-inset-left));
+  }
+
+  .dob-container {
+    width: min(100%, 920px);
+    min-height: calc(100vh - 20px);
+    min-height: calc(100dvh - max(20px, env(safe-area-inset-top)) - max(20px, env(safe-area-inset-bottom)));
+    padding: 0 clamp(4px, 1.5vw, 18px);
+    display: grid;
+    grid-template-columns: minmax(190px, 0.75fr) minmax(360px, 1.25fr);
+    grid-template-areas:
+      'header form'
+      'header privacy';
+    align-content: center;
+    align-items: center;
+    column-gap: clamp(20px, 4vw, 48px);
+    row-gap: 10px;
+  }
+
+  .dob-header {
+    grid-area: header;
+    gap: 6px;
+  }
+
+  .dob-logo {
+    width: clamp(68px, 12vw, 100px);
+  }
+
+  .dob-title {
+    font-size: clamp(1.25rem, 2.8vw, 1.75rem);
+  }
+
+  .dob-subtitle {
+    font-size: clamp(0.75rem, 1.7vw, 0.9rem);
+    line-height: 1.35;
+  }
+
+  .dob-form {
+    grid-area: form;
+    gap: 10px;
+  }
+
+  .dob-fields {
+    gap: 8px;
+  }
+
+  .dob-fields .umo-dropdown {
+    gap: 2px;
+  }
+
+  .dob-fields .umo-dropdown__label {
+    font-size: 0.625rem;
+  }
+
+  .dob-fields .umo-dropdown__trigger {
+    min-height: 44px;
+    padding: 8px 10px;
+    font-size: 0.875rem;
+  }
+
+  .dob-submit {
+    min-height: 44px;
+    padding: 10px var(--space-lg);
+    font-size: 1rem;
+  }
+
+  .dob-error {
+    padding: 6px var(--space-sm);
+    font-size: 0.75rem;
+  }
+
+  .dob-privacy {
+    grid-area: privacy;
+    max-width: none;
+    font-size: 0.6875rem;
+    line-height: 1.35;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 380px) {
+  .dob-screen {
+    padding-top: max(6px, env(safe-area-inset-top));
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+  }
+
+  .dob-container {
+    min-height: calc(100vh - 12px);
+    min-height: calc(100dvh - max(12px, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom)));
+    column-gap: clamp(16px, 3vw, 28px);
+    row-gap: 6px;
+  }
+
+  .dob-logo {
+    width: clamp(60px, 10vw, 78px);
+  }
+
+  .dob-header {
+    gap: 4px;
+  }
+
+  .dob-title {
+    font-size: 1.2rem;
+  }
+
+  .dob-subtitle {
+    font-size: 0.75rem;
+  }
+
+  .dob-form {
+    gap: 7px;
   }
 }
 
