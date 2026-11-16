@@ -9,6 +9,7 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icons/**', 'assets/**'],
       manifest: {
+        id: '/',
         name: 'UMO',
         short_name: 'UMO',
         description: 'A multiplayer card game by JB Devs',
@@ -23,12 +24,25 @@ export default defineConfig({
             src: '/icons/umo-icon-192.png',
             sizes: '192x192',
             type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: '/icons/umo-maskable-192.png',
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'maskable',
           },
           {
             src: '/icons/umo-icon-512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'any',
+          },
+          {
+            src: '/icons/umo-maskable-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable',
           },
           {
             src: '/icons/umo-apple-touch-icon-180.png',

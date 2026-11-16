@@ -63,6 +63,27 @@ There is currently no test script defined in `package.json`. Do not claim tests 
 - Respect `prefers-reduced-motion`; do not make essential information depend on animation.
 - Preserve readable text, visible focus, and sufficient contrast.
 
+### Landscape Gameplay Requirement
+
+- UMO's actual card gameplay must be designed primarily for landscape orientation on mobile devices.
+- When the player enters actual gameplay, the game must automatically request landscape orientation via the Screen Orientation API (`screen.orientation.lock('landscape')`), switching automatically where supported without asking the player to rotate manually.
+- When exiting gameplay, release the orientation lock and restore normal orientation behavior.
+- In browsers or web contexts where automatic orientation locking is restricted or unsupported (e.g. mobile Safari, non-fullscreen browser tabs without permission), display a polished, minimal UMO-themed rotate-device instruction asking the player to turn their phone sideways.
+- The rotate-device instruction must disappear automatically the moment landscape orientation is detected.
+- Support landscape layouts across different mobile screen sizes and aspect ratios.
+- Do not simply stretch or scale a portrait layout to fit landscape.
+- All gameplay elements, cards, player positions, controls, and animations must be designed specifically for landscape.
+- Do not assume orientation locking works in every browser. Provide the rotate-device screen as a fallback.
+- Never crash, reject unhandled promises, or block normal navigation, splash, loading, onboarding, or menus because of orientation.
+
+### Screen Orientation Behavior Matrix
+
+- **Splash screen:** Responsive to device orientation.
+- **Loading screen:** Responsive to device orientation.
+- **DOB/onboarding:** Usable in portrait and landscape.
+- **Home screen and menus:** Responsive to both orientations.
+- **Actual card gameplay:** Landscape-first and requires landscape orientation on mobile.
+
 ## 5. No Dummy Content
 
 This is a strict, player-facing product requirement. Do not display:

@@ -2,15 +2,14 @@ import { useState, useCallback } from 'react';
 import SplashScreen from './screens/SplashScreen.jsx';
 import LoadingScreen from './screens/LoadingScreen.jsx';
 import DOBScreen from './screens/DOBScreen.jsx';
-import MilestoneScreen from './screens/MilestoneScreen.jsx';
 import { getDOB, isValidStoredDOB } from './utils/dobStorage.js';
 
 /* ── Application screens in flow order ───────────────────── */
 const SCREENS = {
-  SPLASH:     'splash',
-  LOADING:    'loading',
-  DOB:        'dob',
-  MILESTONE:  'milestone',
+  SPLASH:   'splash',
+  LOADING:  'loading',
+  DOB:      'dob',
+  HOME:     'home', // Destination for post-onboarding when implemented
 };
 
 export default function App() {
@@ -25,7 +24,8 @@ export default function App() {
   const handleLoadingComplete = useCallback(() => {
     const stored = getDOB();
     if (stored && isValidStoredDOB(stored)) {
-      setCurrentScreen(SCREENS.MILESTONE);
+      // User has already completed DOB onboarding on this device
+      setCurrentScreen(SCREENS.HOME);
     } else {
       setCurrentScreen(SCREENS.DOB);
     }
@@ -33,7 +33,8 @@ export default function App() {
 
   /* Navigate after DOB submission */
   const handleDOBComplete = useCallback(() => {
-    setCurrentScreen(SCREENS.MILESTONE);
+    // Valid DOB has been saved; proceed to the next stage in flow
+    setCurrentScreen(SCREENS.HOME);
   }, []);
 
   return (
@@ -47,8 +48,10 @@ export default function App() {
       {currentScreen === SCREENS.DOB && (
         <DOBScreen onComplete={handleDOBComplete} />
       )}
-      {currentScreen === SCREENS.MILESTONE && (
-        <MilestoneScreen />
+      {currentScreen === SCREENS.HOME && (
+        /* The real game home screen will mount here once implemented.
+           Per AGENTS.md § 5, no placeholder content or dummy interfaces are rendered. */
+        null
       )}
     </>
   );
