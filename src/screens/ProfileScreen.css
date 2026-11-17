@@ -238,6 +238,11 @@
   border-color: rgba(255, 112, 112, 0.86);
 }
 
+.profile-field__input--readonly {
+  color: rgba(255, 244, 234, 0.68);
+  cursor: default;
+}
+
 .profile-id {
   display: flex;
   align-items: center;

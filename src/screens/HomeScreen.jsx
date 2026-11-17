@@ -1,7 +1,7 @@
 import './HomeScreen.css';
 
-function PlayerProfile({ nickname = 'Guest', avatarUrl, onClick }) {
-  const displayName = typeof nickname === 'string' && nickname.trim() ? nickname.trim() : 'Guest';
+function PlayerProfile({ displayName: savedDisplayName = 'Guest', avatarUrl, onClick }) {
+  const displayName = typeof savedDisplayName === 'string' && savedDisplayName.trim() ? savedDisplayName.trim() : 'Guest';
 
   return (
     <button
@@ -38,7 +38,7 @@ export default function HomeScreen({ onPlayWithFriends, onFriends, onEditProfile
         <span className="home-screen__symbol home-screen__symbol--draw-far">+2</span>
       </div>
       <PlayerProfile
-        nickname={playerProfile?.nickname}
+        displayName={playerProfile?.displayName}
         avatarUrl={playerProfile?.avatarUrl}
         onClick={onEditProfile}
       />

@@ -1,70 +1,92 @@
-import { useState } from 'react';
-import { ProfileAvatarPicker, ProfilePlayerId } from '../components/profile/ProfileControls.jsx';
+import { useRef, useState } from 'react';
+import { PROFILE_AVATARS, getProfileAvatarUrl } from '../data/profileAvatars.js';
+import { ProfileAvatarPicker } from '../components/profile/ProfileControls.jsx';
 import {
-  MAX_NICKNAME_LENGTH,
-  savePlayerProfile,
-  validateProfileNickname,
+  MAX_DISPLAY_NAME_LENGTH,
+  MAX_USERNAME_LENGTH,
+  createPlayerProfile,
+  validateDisplayName,
+  validateUsername,
 } from '../utils/playerProfileStorage.js';
 import './ProfileScreen.css';
+import './ProfileCreationScreen.css';
 
-export default function ProfileScreen({ playerId, onComplete }) {
-  const [nickname, setNickname] = useState('');
-  const [selectedAvatarId, setSelectedAvatarId] = useState('');
-  const [error, setError] = useState(null);
-
-  function handleNicknameChange(event) {
-    const nextNickname = Array.from(event.target.value)
-      .slice(0, MAX_NICKNAME_LENGTH)
-      .join('');
-    setNickname(nextNickname);
-    setError(current => current?.field === 'nickname' || current?.field === 'form' ? null : current);
-  }
-
-  function handleAvatarSelect(avatarId) {
-    setSelectedAvatarId(avatarId);
-    setError(current => current?.field === 'avatar' || current?.field === 'form' ? null : current);
-  }
+export default function ProfileScreen({ onComplete }) {
+  const [displayName, setDisplayName] = useState('');
+  const [username, setUsername] = useState('');
+  const [selectedAvatarId, setSelectedAvatarId] = useState(PROFILE_AVATARS[0]?.id ?? '');
+  const [errors, setErrors] = useState({});
+  const [isSaving, setIsSaving] = useState(false);
+  const isSavingRef = useRef(false);
+  const selectedAvatar = PROFILE_AVATARS.find(avatar => avatar.id === selectedAvatarId);
+  const selectedAvatarUrl = getProfileAvatarUrl(selectedAvatarId);
 
   function handleSubmit(event) {
     event.preventDefault();
 
-    const validation = validateProfileNickname(nickname);
-    if (!validation.valid) {
-      setError({ field: 'nickname', message: validation.error });
+    if (isSavingRef.current) return;
+
+    const displayNameValidation = validateDisplayName(displayName);
+    const usernameValidation = validateUsername(username);
+    const nextErrors = {};
+    if (!displayNameValidation.valid) nextErrors.displayName = displayNameValidation.error;
+    if (!usernameValidation.valid) nextErrors.username = usernameValidation.error;
+    if (!PROFILE_AVATARS.some(avatar => avatar.id === selectedAvatarId)) nextErrors.avatar = 'Choose an avatar to continue.';
+
+    if (Object.keys(nextErrors).length > 0) {
+      setErrors(nextErrors);
       return;
     }
 
-    if (!selectedAvatarId) {
-      setError({ field: 'avatar', message: 'Choose an avatar to continue.' });
-      return;
+    isSavingRef.current = true;
+    setIsSaving(true);
+
+    let result;
+    try {
+      result = createPlayerProfile({
+        displayName: displayNameValidation.displayName,
+        username: usernameValidation.username,
+        avatarId: selectedAvatarId,
+      });
+    } catch (error) {
+      console.error('Unable to create the UMO player profile.', error);
+      result = { success: false, error: 'Your profile could not be created on this device. Please try again.' };
     }
 
-    if (!playerId) {
-      setError({ field: 'form', message: 'A Player ID could not be generated. Please reload and try again.' });
-      return;
-    }
-
-    const result = savePlayerProfile({
-      playerId,
-      nickname: validation.nickname,
-      avatarId: selectedAvatarId,
-    });
+    isSavingRef.current = false;
+    setIsSaving(false);
 
     if (!result.success) {
-      setError({ field: 'form', message: result.error });
+      setErrors({ form: result.error });
       return;
     }
 
     onComplete(result.profile);
   }
 
-  const nicknameErrorId = error?.field === 'nickname' ? 'profile-nickname-error' : undefined;
+  function handleDisplayNameChange(event) {
+    const nextDisplayName = Array.from(event.target.value)
+      .slice(0, MAX_DISPLAY_NAME_LENGTH)
+      .join('');
+    setDisplayName(nextDisplayName);
+    setErrors(current => ({ ...current, displayName: undefined, form: undefined }));
+  }
+
+  function handleUsernameChange(event) {
+    setUsername(event.target.value);
+    setErrors(current => ({ ...current, username: undefined, form: undefined }));
+  }
+
+  function handleAvatarSelect(avatarId) {
+    setSelectedAvatarId(avatarId);
+    setErrors(current => ({ ...current, avatar: undefined, form: undefined }));
+  }
 
   return (
-    <main className="profile-screen" aria-labelledby="profile-title">
+    <main className="profile-screen profile-creation-screen" aria-labelledby="profile-title">
       <div className="profile-screen__lighting" aria-hidden="true" />
-      <div className="profile-layout">
-        <header className="profile-intro">
+      <div className="profile-layout profile-creation-layout">
+        <header className="profile-intro profile-creation-intro">
           <img
             src="/assets/umo-logo.png"
             alt="UMO"
@@ -72,49 +94,89 @@ export default function ProfileScreen({ playerId, onComplete }) {
             draggable={false}
           />
           <h1 className="profile-intro__title" id="profile-title">
-            CREATE YOUR PLAYER PROFILE
+            CREATE PLAYER PROFILE
           </h1>
           <p className="profile-intro__subtitle">
-            Choose an avatar and a nickname to make UMO yours.
+            Choose your character and create your player identity.
           </p>
+          <div className="profile-creation-preview" aria-live="polite">
+            <div className="profile-creation-preview__frame">
+              {selectedAvatarUrl && (
+                <img
+                  src={selectedAvatarUrl}
+                  alt={`${selectedAvatar?.label ?? 'Player avatar'} preview`}
+                  draggable={false}
+                />
+              )}
+            </div>
+            <span className="profile-creation-preview__name">
+              {displayName.trim() || 'Display name preview'}
+            </span>
+          </div>
         </header>
 
-        <form className="profile-form" onSubmit={handleSubmit} noValidate>
+        <form className="profile-form profile-creation-form" onSubmit={handleSubmit} noValidate>
           <ProfileAvatarPicker
             selectedAvatarId={selectedAvatarId}
             onSelect={handleAvatarSelect}
+            heading="Choose an avatar"
+            headingId="profile-avatar-heading"
           />
 
           <div className="profile-field">
-            <label className="profile-field__label" htmlFor="profile-nickname">
-              Nickname
+            <label className="profile-field__label" htmlFor="profile-display-name">
+              Display Name
             </label>
             <input
-              className={`profile-field__input${nicknameErrorId ? ' profile-field__input--invalid' : ''}`}
-              id="profile-nickname"
+              className={`profile-field__input${errors.displayName ? ' profile-field__input--invalid' : ''}`}
+              id="profile-display-name"
               type="text"
-              name="nickname"
+              name="displayName"
               autoComplete="nickname"
-              placeholder="Enter your nickname"
-              value={nickname}
-              onChange={handleNicknameChange}
-              maxLength={MAX_NICKNAME_LENGTH * 2}
+              placeholder="Enter your display name"
+              value={displayName}
+              onChange={handleDisplayNameChange}
+              maxLength={MAX_DISPLAY_NAME_LENGTH * 2}
               required
-              aria-invalid={Boolean(nicknameErrorId)}
-              aria-describedby={nicknameErrorId}
+              aria-invalid={Boolean(errors.displayName)}
+              aria-describedby={errors.displayName ? 'profile-display-name-error' : undefined}
             />
+            {errors.displayName && <p className="profile-error" id="profile-display-name-error" role="alert">{errors.displayName}</p>}
           </div>
 
-          <ProfilePlayerId playerId={playerId} />
+          <div className="profile-field">
+            <label className="profile-field__label" htmlFor="profile-username">
+              Username
+            </label>
+            <input
+              className={`profile-field__input${errors.username ? ' profile-field__input--invalid' : ''}`}
+              id="profile-username"
+              type="text"
+              name="username"
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck="false"
+              placeholder="Choose a username"
+              value={username}
+              onChange={handleUsernameChange}
+              minLength={3}
+              maxLength={MAX_USERNAME_LENGTH}
+              pattern="[A-Za-z0-9_]{3,16}"
+              title="Use 3 to 16 letters, numbers, or underscores."
+              aria-invalid={Boolean(errors.username)}
+              aria-describedby={errors.username ? 'profile-username-error' : 'profile-username-help'}
+              required
+            />
+            <span className="profile-creation-field__help" id="profile-username-help">
+              3-16 characters. Use letters, numbers, and underscores.
+            </span>
+            {errors.username && <p className="profile-error" id="profile-username-error" role="alert">{errors.username}</p>}
+          </div>
 
-          {error && (
-            <p className="profile-error" id={nicknameErrorId} role="alert">
-              {error.message}
-            </p>
-          )}
+          {(errors.avatar || errors.form) && <p className="profile-error" role="alert">{errors.avatar || errors.form}</p>}
 
-          <button type="submit" className="profile-continue">
-            Continue
+          <button type="submit" className="profile-continue" disabled={isSaving}>
+            {isSaving ? 'CREATING PROFILE…' : 'CREATE PROFILE'}
           </button>
         </form>
       </div>

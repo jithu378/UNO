@@ -1,25 +1,41 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { getProfileAvatarUrl } from '../data/profileAvatars.js';
-import { ProfileAvatarPicker, ProfilePlayerId } from '../components/profile/ProfileControls.jsx';
 import {
-  MAX_NICKNAME_LENGTH,
+  ProfileAvatarPicker,
+  ProfilePlayerId,
+} from '../components/profile/ProfileControls.jsx';
+import UsernameChangeEligibility from '../components/profile/UsernameChangeEligibility.jsx';
+import {
+  MAX_DISPLAY_NAME_LENGTH,
+  MAX_USERNAME_LENGTH,
+  MIN_USERNAME_LENGTH,
+  normalizeUsername,
   savePlayerProfile,
-  validateProfileNickname,
+  validateDisplayName,
+  validateUsername,
 } from '../utils/playerProfileStorage.js';
 import './ProfileScreen.css';
 import './EditProfileScreen.css';
 
-export default function EditProfileScreen({ profile, onSave, onCancel }) {
-  const [nickname, setNickname] = useState(profile?.nickname ?? '');
+export default function EditProfileScreen({ profile, onSave, onCancel, usernameEligibility = null }) {
+  const [displayName, setDisplayName] = useState(profile?.displayName ?? '');
   const [selectedAvatarId, setSelectedAvatarId] = useState(profile?.avatarId ?? '');
   const [error, setError] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const isSavingRef = useRef(false);
+  const [isChangingUsername, setIsChangingUsername] = useState(false);
+  const [newUsername, setNewUsername] = useState('');
+  const [usernameError, setUsernameError] = useState('');
+  const [usernameFeedback, setUsernameFeedback] = useState(
+    'Username availability cannot be checked until the account system is connected.'
+  );
 
-  function handleNicknameChange(event) {
-    const nextNickname = Array.from(event.target.value)
-      .slice(0, MAX_NICKNAME_LENGTH)
+  function handleDisplayNameChange(event) {
+    const nextDisplayName = Array.from(event.target.value)
+      .slice(0, MAX_DISPLAY_NAME_LENGTH)
       .join('');
-    setNickname(nextNickname);
-    setError(current => current?.field === 'nickname' || current?.field === 'form' ? null : current);
+    setDisplayName(nextDisplayName);
+    setError(current => current?.field === 'displayName' || current?.field === 'form' ? null : current);
   }
 
   function handleAvatarSelect(avatarId) {
@@ -27,30 +43,80 @@ export default function EditProfileScreen({ profile, onSave, onCancel }) {
     setError(current => current?.field === 'avatar' || current?.field === 'form' ? null : current);
   }
 
-  function handleSubmit(event) {
-    event.preventDefault();
+  function handleOpenUsernameChange() {
+    setNewUsername('');
+    setUsernameError('');
+    setUsernameFeedback('Username availability cannot be checked until the account system is connected.');
+    setIsChangingUsername(true);
+  }
 
-    const validation = validateProfileNickname(nickname);
+  function handleUsernameChange(event) {
+    setNewUsername(normalizeUsername(event.target.value).slice(0, MAX_USERNAME_LENGTH));
+    setUsernameError('');
+    setUsernameFeedback('Username availability cannot be checked until the account system is connected.');
+  }
+
+  function handleUsernameConfirm() {
+    const validation = validateUsername(newUsername);
     if (!validation.valid) {
-      setError({ field: 'nickname', message: validation.error });
+      setUsernameError(validation.error);
       return;
     }
 
-    if (!selectedAvatarId) {
+    if (validation.username === normalizeUsername(profile?.username ?? '')) {
+      setUsernameError('Enter a username different from your current username.');
+      return;
+    }
+
+    setNewUsername(validation.username);
+    setUsernameError('');
+    setUsernameFeedback('No change was made. Username changes require the account system.');
+  }
+
+  function handleUsernameCancel() {
+    setNewUsername('');
+    setUsernameError('');
+    setUsernameFeedback('Username availability cannot be checked until the account system is connected.');
+    setIsChangingUsername(false);
+  }
+
+  function handleSubmit(event) {
+    event.preventDefault();
+
+    if (isSavingRef.current) return;
+
+    const validation = validateDisplayName(displayName);
+    if (!validation.valid) {
+      setError({ field: 'displayName', message: validation.error });
+      return;
+    }
+
+    if (!getProfileAvatarUrl(selectedAvatarId)) {
       setError({ field: 'avatar', message: 'Choose an avatar to continue.' });
       return;
     }
 
-    if (!profile?.playerId) {
+    if (!profile?.playerId || typeof profile?.username !== 'string') {
       setError({ field: 'form', message: 'Your saved profile could not be loaded. Return home and try again.' });
       return;
     }
 
-    const result = savePlayerProfile({
-      playerId: profile.playerId,
-      nickname: validation.nickname,
-      avatarId: selectedAvatarId,
-    });
+    isSavingRef.current = true;
+    setIsSaving(true);
+
+    let result;
+    try {
+      result = savePlayerProfile({
+        displayName: validation.displayName,
+        avatarId: selectedAvatarId,
+      });
+    } catch (saveError) {
+      console.error('Unable to save the UMO player profile.', saveError);
+      result = { success: false, error: 'Your profile could not be saved on this device. Please try again.' };
+    }
+
+    isSavingRef.current = false;
+    setIsSaving(false);
 
     if (!result.success) {
       setError({ field: 'form', message: result.error });
@@ -60,7 +126,7 @@ export default function EditProfileScreen({ profile, onSave, onCancel }) {
     onSave(result.profile);
   }
 
-  const nicknameErrorId = error?.field === 'nickname' ? 'edit-profile-nickname-error' : undefined;
+  const displayNameErrorId = error?.field === 'displayName' ? 'edit-profile-display-name-error' : undefined;
   const selectedAvatarUrl = getProfileAvatarUrl(selectedAvatarId);
 
   return (
@@ -84,7 +150,7 @@ export default function EditProfileScreen({ profile, onSave, onCancel }) {
             EDIT PLAYER PROFILE
           </h1>
           <p className="profile-intro__subtitle">
-            Update your avatar or nickname.
+            Update your avatar or display name.
           </p>
           <div className="edit-profile-preview" aria-live="polite">
             <div className="edit-profile-preview__frame">
@@ -92,7 +158,7 @@ export default function EditProfileScreen({ profile, onSave, onCancel }) {
                 <img src={selectedAvatarUrl} alt="Selected player avatar" draggable={false} />
               )}
             </div>
-            {nickname.trim() && <span className="edit-profile-preview__name">{nickname.trim()}</span>}
+            {displayName.trim() && <span className="edit-profile-preview__name">{displayName.trim()}</span>}
           </div>
         </header>
 
@@ -105,24 +171,121 @@ export default function EditProfileScreen({ profile, onSave, onCancel }) {
           />
 
           <div className="profile-field">
-            <label className="profile-field__label" htmlFor="edit-profile-nickname">
-              Nickname
+            <label className="profile-field__label" htmlFor="edit-profile-display-name">
+              Display Name
             </label>
             <input
-              className={`profile-field__input${nicknameErrorId ? ' profile-field__input--invalid' : ''}`}
-              id="edit-profile-nickname"
+              className={`profile-field__input${displayNameErrorId ? ' profile-field__input--invalid' : ''}`}
+              id="edit-profile-display-name"
               type="text"
-              name="nickname"
+              name="displayName"
               autoComplete="nickname"
-              placeholder="Enter your nickname"
-              value={nickname}
-              onChange={handleNicknameChange}
-              maxLength={MAX_NICKNAME_LENGTH * 2}
+              placeholder="Enter your display name"
+              value={displayName}
+              onChange={handleDisplayNameChange}
+              maxLength={MAX_DISPLAY_NAME_LENGTH * 2}
               required
-              aria-invalid={Boolean(nicknameErrorId)}
-              aria-describedby={nicknameErrorId}
+              aria-invalid={Boolean(displayNameErrorId)}
+              aria-describedby={displayNameErrorId}
             />
           </div>
+
+          <div className="profile-field">
+            <label className="profile-field__label" htmlFor="edit-profile-username">
+              Username
+            </label>
+            <div className="edit-profile-username-row">
+              <input
+                className="profile-field__input profile-field__input--readonly"
+                id="edit-profile-username"
+                type="text"
+                name="username"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck="false"
+                value={profile?.username ? `@${profile.username}` : 'Not set'}
+                readOnly
+                aria-readonly="true"
+              />
+              <button
+                type="button"
+                className="edit-profile-username-change"
+                onClick={handleOpenUsernameChange}
+                aria-expanded={isChangingUsername}
+                aria-controls="username-change-panel"
+              >
+                CHANGE USERNAME
+              </button>
+            </div>
+          </div>
+
+          {isChangingUsername && (
+            <section
+              className="username-change-panel"
+              id="username-change-panel"
+              aria-labelledby="username-change-title"
+            >
+              <div className="username-change-panel__heading">
+                <h2 id="username-change-title">Change username</h2>
+                <p>Current username: <strong>{profile?.username ? `@${profile.username}` : 'Not set'}</strong></p>
+              </div>
+
+              <div className="profile-field">
+                <label className="profile-field__label" htmlFor="new-username">
+                  New username
+                </label>
+                <div className={`username-change-input${usernameError ? ' username-change-input--invalid' : ''}`}>
+                  <span aria-hidden="true">@</span>
+                  <input
+                    className={`profile-field__input${usernameError ? ' profile-field__input--invalid' : ''}`}
+                    id="new-username"
+                    type="text"
+                    name="newUsername"
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck="false"
+                    placeholder="Enter a new username"
+                    value={newUsername}
+                    onChange={handleUsernameChange}
+                    onKeyDown={event => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        handleUsernameConfirm();
+                      }
+                    }}
+                    minLength={MIN_USERNAME_LENGTH}
+                    maxLength={MAX_USERNAME_LENGTH}
+                    pattern="[A-Za-z0-9_]{3,16}"
+                    aria-invalid={Boolean(usernameError)}
+                    aria-describedby={`username-change-help username-change-feedback${usernameError ? ' username-change-error' : ''}`}
+                    required
+                  />
+                </div>
+                <p className="username-change-help" id="username-change-help">
+                  3-16 characters. Use letters, numbers, and underscores. Usernames are normalized to lowercase.
+                </p>
+                {usernameError && (
+                  <p className="profile-error" id="username-change-error" role="alert">
+                    {usernameError}
+                  </p>
+                )}
+                <p className="username-change-feedback" id="username-change-feedback" aria-live="polite">
+                  {usernameFeedback}
+                </p>
+              </div>
+
+              <UsernameChangeEligibility eligibility={usernameEligibility} />
+
+              <div className="username-change-actions">
+                <button type="button" className="profile-continue" onClick={handleUsernameConfirm}>
+                  Confirm Change
+                </button>
+                <button type="button" className="edit-profile-cancel" onClick={handleUsernameCancel}>
+                  Cancel
+                </button>
+              </div>
+            </section>
+          )}
 
           <ProfilePlayerId
             playerId={profile?.playerId}
@@ -130,14 +293,14 @@ export default function EditProfileScreen({ profile, onSave, onCancel }) {
           />
 
           {error && (
-            <p className="profile-error" id={nicknameErrorId} role="alert">
+            <p className="profile-error" id={displayNameErrorId} role="alert">
               {error.message}
             </p>
           )}
 
           <div className="edit-profile-actions">
-            <button type="submit" className="profile-continue">
-              Save Changes
+            <button type="submit" className="profile-continue" disabled={isSaving}>
+              {isSaving ? 'Saving…' : 'Save Changes'}
             </button>
             <button type="button" className="edit-profile-cancel" onClick={onCancel}>
               Cancel

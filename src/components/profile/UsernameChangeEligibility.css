@@ -1,0 +1,71 @@
+.username-change-eligibility {
+  display: grid;
+  gap: 7px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 226, 208, 0.12);
+  border-radius: 14px;
+  background: rgba(14, 7, 12, 0.35);
+}
+
+.username-change-eligibility h3,
+.username-change-eligibility__policy-title {
+  color: var(--color-off-white);
+  font-size: 0.8rem;
+  font-weight: 850;
+  letter-spacing: 0.035em;
+}
+
+.username-change-eligibility__status {
+  display: grid;
+  gap: 4px;
+  color: var(--color-text-secondary);
+  font-size: 0.74rem;
+  line-height: 1.35;
+}
+
+.username-change-eligibility__label {
+  color: var(--color-gold-light);
+  font-weight: 800;
+}
+
+.username-change-eligibility__policy {
+  display: grid;
+  gap: 5px;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-secondary);
+  font-size: 0.72rem;
+  line-height: 1.35;
+}
+
+.username-change-eligibility__policy li {
+  position: relative;
+  padding-left: 11px;
+}
+
+.username-change-eligibility__policy li::before {
+  position: absolute;
+  top: 0.58em;
+  left: 0;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--color-gold-dark);
+  content: '';
+}
+
+.username-change-eligibility__policy strong {
+  color: rgba(255, 244, 234, 0.9);
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .username-change-eligibility {
+    gap: 5px;
+    padding: 8px 10px;
+  }
+
+  .username-change-eligibility__status,
+  .username-change-eligibility__policy {
+    font-size: 0.68rem;
+  }
+}

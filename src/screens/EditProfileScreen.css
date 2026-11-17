@@ -1,3 +1,7 @@
+.edit-profile-screen {
+  align-items: flex-start;
+}
+
 .edit-profile-layout {
   grid-template-columns: minmax(190px, 0.7fr) minmax(0, 1.3fr);
 }
@@ -98,6 +102,143 @@
   grid-auto-rows: clamp(46px, 8vh, 68px);
 }
 
+.edit-profile-username-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.edit-profile-username-change {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid rgba(255, 217, 102, 0.34);
+  border-radius: 12px;
+  color: var(--color-gold-light);
+  background: rgba(240, 192, 64, 0.09);
+  font-size: clamp(0.68rem, 0.9vw, 0.8rem);
+  font-weight: 800;
+  letter-spacing: 0.045em;
+  white-space: nowrap;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.edit-profile-username-change:hover {
+  border-color: rgba(255, 217, 102, 0.58);
+  background: rgba(240, 192, 64, 0.16);
+}
+
+.username-change-panel {
+  display: grid;
+  gap: clamp(8px, 1vh, 12px);
+  min-width: 0;
+  padding: clamp(10px, 1.1vw, 14px);
+  border: 1px solid rgba(255, 217, 102, 0.2);
+  border-radius: 16px;
+  background:
+    radial-gradient(ellipse 75% 60% at 0% 0%, rgba(201, 63, 55, 0.1), transparent 100%),
+    rgba(14, 7, 12, 0.3);
+}
+
+.username-change-panel__heading {
+  display: grid;
+  gap: 4px;
+}
+
+.username-change-panel__heading h2 {
+  color: var(--color-off-white);
+  font-size: 0.94rem;
+  font-weight: 850;
+}
+
+.username-change-panel__heading p {
+  color: var(--color-text-secondary);
+  font-size: 0.76rem;
+}
+
+.username-change-panel__heading strong {
+  color: var(--color-gold-light);
+}
+
+.username-change-input {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 44px;
+  padding-left: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.17);
+  border-radius: 12px;
+  background: rgba(14, 7, 12, 0.62);
+  box-shadow: inset 0 2px 7px rgba(0, 0, 0, 0.22);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.username-change-input:focus-within {
+  border-color: rgba(255, 217, 102, 0.82);
+  box-shadow:
+    0 0 0 3px rgba(240, 192, 64, 0.13),
+    inset 0 2px 7px rgba(0, 0, 0, 0.22);
+}
+
+.username-change-input--invalid {
+  border-color: rgba(255, 112, 112, 0.86);
+}
+
+.username-change-input--invalid:focus-within {
+  border-color: rgba(255, 112, 112, 0.86);
+  box-shadow: 0 0 0 3px rgba(255, 60, 60, 0.12);
+}
+
+.username-change-input > span {
+  flex: 0 0 auto;
+  color: rgba(255, 217, 102, 0.8);
+  font-weight: 800;
+}
+
+.username-change-input .profile-field__input {
+  flex: 1 1 auto;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.username-change-input .profile-field__input:focus {
+  border: 0;
+  box-shadow: none;
+}
+
+.username-change-help,
+.username-change-feedback {
+  color: var(--color-text-secondary);
+  font-size: 0.72rem;
+  line-height: 1.3;
+}
+
+.username-change-feedback {
+  min-height: 1.2em;
+}
+
+.username-change-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.username-change-actions .profile-continue,
+.username-change-actions .edit-profile-cancel {
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px;
+  font-size: clamp(0.72rem, 1vw, 0.88rem);
+}
+
 .edit-profile-actions {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -139,14 +280,29 @@
 }
 
 .edit-profile-back:focus-visible,
-.edit-profile-cancel:focus-visible {
+.edit-profile-cancel:focus-visible,
+.edit-profile-username-change:focus-visible {
   outline: 2px solid var(--color-gold-light);
   outline-offset: 3px;
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
+  .edit-profile-screen {
+    align-items: flex-start;
+  }
+
   .edit-profile-layout {
     grid-template-columns: minmax(165px, 0.65fr) minmax(0, 1.35fr);
+  }
+
+  .username-change-panel {
+    gap: 7px;
+    padding: 9px 10px;
+  }
+
+  .username-change-help,
+  .username-change-feedback {
+    font-size: 0.68rem;
   }
 
   .edit-profile-intro {
@@ -233,6 +389,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .edit-profile-back,
+  .edit-profile-username-change,
   .edit-profile-cancel {
     transition: none;
   }

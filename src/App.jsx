@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback } from 'react';
 import SplashScreen from './screens/SplashScreen.jsx';
 import LoadingScreen from './screens/LoadingScreen.jsx';
 import DOBScreen from './screens/DOBScreen.jsx';
@@ -10,7 +10,7 @@ import FriendsHubScreen from './screens/FriendsHubScreen.jsx';
 import LandscapeGuard from './components/ui/LandscapeGuard.jsx';
 import { getDOB, isValidStoredDOB } from './utils/dobStorage.js';
 import { getProfileAvatarUrl } from './data/profileAvatars.js';
-import { generatePlayerId, getPlayerProfile } from './utils/playerProfileStorage.js';
+import { getPlayerProfile } from './utils/playerProfileStorage.js';
 
 /* ── Application screens in flow order ───────────────────── */
 const SCREENS = {
@@ -34,8 +34,6 @@ function addAvatarUrl(profile) {
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState(SCREENS.SPLASH);
   const [playerProfile, setPlayerProfile] = useState(null);
-  const [profileDraftId, setProfileDraftId] = useState('');
-  const profileDraftIdRef = useRef('');
 
   /* Navigate after splash completes */
   const handleSplashComplete = useCallback(() => {
@@ -43,11 +41,6 @@ export default function App() {
   }, []);
 
   const openProfileCreation = useCallback(() => {
-    if (!profileDraftIdRef.current) {
-      profileDraftIdRef.current = generatePlayerId();
-    }
-
-    setProfileDraftId(profileDraftIdRef.current);
     setCurrentScreen(SCREENS.PROFILE);
   }, []);
 
@@ -80,11 +73,6 @@ export default function App() {
     openProfileCreation();
   }, [openProfileCreation]);
 
-  const handleProfileComplete = useCallback((profile) => {
-    setPlayerProfile(addAvatarUrl(profile));
-    setCurrentScreen(SCREENS.HOME);
-  }, []);
-
   const openEditProfile = useCallback(() => {
     const profile = getPlayerProfile();
     if (!profile) {
@@ -97,6 +85,11 @@ export default function App() {
   }, [openProfileCreation]);
 
   const handleProfileEditComplete = useCallback((profile) => {
+    setPlayerProfile(addAvatarUrl(profile));
+    setCurrentScreen(SCREENS.HOME);
+  }, []);
+
+  const handleProfileCreationComplete = useCallback((profile) => {
     setPlayerProfile(addAvatarUrl(profile));
     setCurrentScreen(SCREENS.HOME);
   }, []);
@@ -125,7 +118,7 @@ export default function App() {
         <DOBScreen onComplete={handleDOBComplete} />
       )}
       {currentScreen === SCREENS.PROFILE && (
-        <ProfileScreen playerId={profileDraftId} onComplete={handleProfileComplete} />
+        <ProfileScreen onComplete={handleProfileCreationComplete} />
       )}
       {currentScreen === SCREENS.EDIT_PROFILE && (
         <EditProfileScreen
