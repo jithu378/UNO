@@ -2,11 +2,11 @@
 
 Node.js + Express backend service for UMO by JB Devs.
 
-This is the **foundation + sessions** phase: HTTP server, environment
-configuration, health endpoint, request logging, security headers, error
-handling, and secure opaque session management. Accounts, profiles, usernames,
-friends, rooms, and game logic are implemented in later phases — see the backend
-architecture plan.
+This is the **foundation + sessions + player accounts** phase: HTTP server,
+environment configuration, health endpoint, request logging, security headers,
+error handling, secure opaque session management, and player accounts with
+profile and username management. Friends, rooms, and game logic are implemented
+in later phases — see the backend architecture plan.
 
 ## Requirements
 
@@ -56,6 +56,12 @@ The server listens on `PORT` (default `3001`) on all interfaces.
 | `POST` | `/api/v1/sessions` | Create an anonymous session, or reuse the current one |
 | `DELETE` | `/api/v1/sessions/current` | Log out the current device |
 | `DELETE` | `/api/v1/sessions` | Log out every device linked to the player |
+| `POST` | `/api/v1/players` | Create a player account from the anonymous session |
+| `GET` | `/api/v1/players/me` | Get the session-linked player |
+| `PATCH` | `/api/v1/players/me` | Update display name and avatar |
+| `POST` | `/api/v1/players/me/username` | Register the initial username |
+| `PUT` | `/api/v1/players/me/username` | Change the username |
+| `GET` | `/api/v1/usernames/:username/availability` | Advisory username availability |
 
 Response shape follows the agreed API contract (`database` is one of
 `connected`, `unavailable`, `not_configured`):
@@ -106,6 +112,59 @@ UMO creates sessions automatically; there is no email/password login yet.
 In production, set `PUBLIC_ORIGIN` (recommended) or `CORS_ORIGINS`, otherwise
 state-changing requests without a matching origin are rejected.
 
+## Player accounts
+
+An anonymous session can create exactly one player account; afterward the same
+session represents that player. All identity comes from the validated session —
+a player ID is an identifier and is never accepted as a credential.
+
+- **`POST /api/v1/players`** requires an anonymous session and a JSON body with
+  `displayName` (2–20 characters) and `avatarId` (one of the approved avatars),
+  plus an optional `username`. The `playerId` is generated on the server by the
+  Player model; client-supplied IDs, statistics, counters, and timestamps are
+  rejected with `400 VALIDATION_ERROR`.
+- **Transactional creation.** The player document and the session binding are
+  written in one MongoDB transaction (`startSession` + `withTransaction`). If
+  either write fails the transaction aborts and no partial account remains;
+  there is no non-transactional fallback. **Account creation therefore requires
+  a replica set**, which MongoDB Atlas provides. A self-hosted standalone
+  MongoDB cannot create accounts.
+- **`GET` / `PATCH /api/v1/players/me`** read and update only the
+  session-linked player. `PATCH` accepts only `displayName` and `avatarId`;
+  every other field — including `playerId`, `username`, `matchesCompleted`,
+  `usernameChangeCount`, and `createdAt` — is rejected.
+- **Public player fields** are limited to `playerId`, `username` (null when
+  none), `displayName`, `avatarId`, and `createdAt`. Session data, match
+  statistics, counters, and internal MongoDB fields are never serialized.
+
+### Username rules
+
+- 3–16 characters, lowercase letters, digits, and underscores; input is
+  trimmed and lowercased before validation. A unique case-insensitive index is
+  authoritative, and duplicate keys return `409 USERNAME_TAKEN`.
+- **`POST /api/v1/players/me/username`** sets the initial username for an
+  account that has none. It does not increment the change counter. If a
+  username already exists the response is `409 USERNAME_ALREADY_SET`.
+- **`PUT /api/v1/players/me/username`** changes an existing username:
+  - The **first** explicit change (`usernameChangeCount === 0`) is free.
+  - From the second change onward, **both** conditions are required: 30 rolling
+    days since the last change **and** 10 additional completed matches recorded
+    by the server since then. Ineligible requests return
+    `403 USERNAME_CHANGE_NOT_ELIGIBLE` with a reason.
+  - Eligibility is read from the server document and enforced again in an
+    atomic conditional update, so concurrent requests cannot both consume the
+    same eligibility. The counter is incremented, the timestamp updated, and
+    the match count snapshotted after every successful change; the previous
+    username is released immediately.
+- **`GET /api/v1/usernames/:username/availability`** works with any valid
+  session (anonymous or player) and returns only
+  `{ username, available }` — never the owning account. It is advisory; enforce
+  uniqueness through the database index.
+
+Account creation is rate limited to 5 requests/hour/IP, explicit username
+writes to 10/hour/IP, and availability checks to 60/minute/IP (in-memory, per
+IP). Exceeding a limit returns `429 RATE_LIMITED` with `Retry-After`.
+
 ## Environment variables
 
 See `.env.example`. All variables are optional locally with safe defaults;
@@ -133,6 +192,8 @@ the Render dashboard. Never commit a real `.env`.
   other Mongoose models register against this connection in later phases.
 - **Domain modules:** add feature routers under `src/routes/` following the
   existing `/api/v1` and envelope conventions.
-- **Account routes (next phase):** reuse `resolveSession`, `requireSession`,
-  `requirePlayer`, and `bindSessionToPlayer` so identity always comes from the
-  validated session document.
+- **Player account routes:** `src/routes/player.routes.js` and
+  `src/routes/username.routes.js` build on `resolveSession`, `requireSession`,
+  `requirePlayer`, and `bindSessionToPlayer`, with business logic in
+  `src/services/player.service.js`. Reuse the same layering for match and room
+  features.
