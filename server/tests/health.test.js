@@ -31,6 +31,10 @@ test('GET /health returns a healthy data envelope', async () => {
     assert.equal(body.data.service, 'umo-backend');
     assert.equal(typeof body.data.uptimeSeconds, 'number');
     assert.equal(typeof body.data.timestamp, 'string');
+    assert.ok(
+      ['connected', 'unavailable', 'not_configured'].includes(body.data.database),
+      `unexpected database status: ${body.data.database}`,
+    );
     assert.equal(typeof body.meta.requestId, 'string');
     assert.ok(body.meta.requestId.length > 0);
   } finally {

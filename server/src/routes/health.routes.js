@@ -1,12 +1,14 @@
 import { Router } from 'express';
 import { SERVICE_NAME } from '../config/constants.js';
 import { env } from '../config/env.js';
+import { getDatabaseStatus } from '../config/db.js';
 
 /**
  * Liveness probe for uptime monitors and Render health checks.
  *
- * Deliberately dependency-free: it reports process health only.
- * Readiness checks for MongoDB/realtime will be added with those phases.
+ * Reports process health only; the database field is informational and
+ * never includes connection details. Returns 200 while the process is
+ * alive, even if the database is temporarily unavailable.
  */
 export function healthHandler(_req, res) {
   res.status(200).json({
@@ -14,6 +16,7 @@ export function healthHandler(_req, res) {
       status: 'ok',
       service: SERVICE_NAME,
       environment: env.environment,
+      database: getDatabaseStatus(),
       uptimeSeconds: Math.floor(process.uptime()),
       timestamp: new Date().toISOString(),
     },
