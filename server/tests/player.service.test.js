@@ -386,6 +386,22 @@ test('the first explicit username change is free and increments the counter', as
   }]);
 });
 
+test('username changes pass the aggregation pipeline option to Mongoose', async () => {
+  const harness = createHarness();
+  harness.model.findByIdResult = fakePlayer();
+  const updated = fakePlayer({ username: 'new_name', usernameChangeCount: 1 });
+  harness.model.findOneAndUpdateResult = updated;
+
+  assert.equal(await harness.service.changeUsername('player-1', 'new_name'), updated);
+
+  const [{ update, options }] = harness.model.calls.findOneAndUpdate;
+  // Mongoose 9 rejects array updates unless `updatePipeline` is set explicitly.
+  assert.equal(options.updatePipeline, true);
+  assert.equal(options.returnDocument, 'after');
+  assert.equal(Object.hasOwn(options, 'new'), false);
+  assert.ok(Array.isArray(update), 'expected an aggregation-pipeline update');
+});
+
 test('changing to the same username or before registration is rejected', async () => {
   const harness = createHarness();
   harness.model.findByIdResult = fakePlayer();

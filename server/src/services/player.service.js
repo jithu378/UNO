@@ -249,7 +249,9 @@ export function createPlayerService({
             },
           },
         ],
-        { new: true },
+        // Mongoose 9 requires `updatePipeline` before it accepts an array
+        // update; without it every explicit change threw before reaching MongoDB.
+        { returnDocument: 'after', updatePipeline: true },
       );
 
       if (updated) return updated;
