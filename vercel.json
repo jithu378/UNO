@@ -3,7 +3,8 @@
   "routes": [
     {
       "src": "/api/(.*)",
-      "dest": "https://umo-api.onrender.com/api/$1",
+      "dest": "${UMO_API_ORIGIN}/api/$1",
+      "env": ["UMO_API_ORIGIN"],
       "transforms": [
         {
           "type": "request.headers",
