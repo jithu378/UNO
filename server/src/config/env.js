@@ -5,6 +5,15 @@ dotenv.config();
 const NODE_ENVIRONMENTS = new Set(['development', 'test', 'production']);
 const LOG_LEVELS = new Set(['debug', 'info', 'warn', 'error']);
 const MONGODB_SCHEME_PATTERN = /^mongodb(?:\+srv)?:\/\//i;
+const CLIENT_IP_SOURCES = new Set(['socket', 'forwarded']);
+// Forwarded-IP headers the server may trust when a validated proxy forwards
+// the request. Must stay in sync with the allowlist in
+// `src/middleware/clientIp.js`.
+const FORWARDED_IP_HEADERS = new Set([
+  'x-vercel-forwarded-for',
+  'x-forwarded-for',
+  'x-real-ip',
+]);
 const DEFAULT_DEVELOPMENT_ORIGINS = Object.freeze([
   'http://localhost:5173',
   'http://127.0.0.1:5173',
@@ -45,6 +54,64 @@ function readTrustProxy(value) {
   if (['0', 'false'].includes(normalized)) return 0;
   if (['1', 'true'].includes(normalized)) return 1;
   throw new Error(`TRUST_PROXY must be 0, 1, false, or true (received "${value}").`);
+}
+
+function readClientIpSource(value) {
+  if (value === undefined || value === null || value === '') return 'socket';
+  const normalized = String(value).trim().toLowerCase();
+  if (!CLIENT_IP_SOURCES.has(normalized)) {
+    throw new Error(
+      `CLIENT_IP_SOURCE must be one of ${[...CLIENT_IP_SOURCES].join(', ')} (received "${value}").`,
+    );
+  }
+  return normalized;
+}
+
+function readClientIpHeader(value) {
+  if (value === undefined || value === null || value === '') return 'x-vercel-forwarded-for';
+  const header = String(value).trim().toLowerCase();
+  if (!FORWARDED_IP_HEADERS.has(header)) {
+    throw new Error(
+      `CLIENT_IP_HEADER must be one of ${[...FORWARDED_IP_HEADERS].join(', ')} (received "${value}").`,
+    );
+  }
+  return header;
+}
+
+/**
+ * Reads the shared secret that authenticates requests forwarded by the Vercel
+ * proxy. The value is never trimmed or normalized: it must match the header
+ * value exactly, character for character.
+ */
+function readProxySecret(value) {
+  if (value === undefined || value === null) return '';
+  const secret = String(value);
+  return secret;
+}
+
+function readProxyEnforce(value) {
+  if (value === undefined || value === null || value === '') return false;
+  const normalized = String(value).trim().toLowerCase();
+  if (['0', 'false'].includes(normalized)) return false;
+  if (['1', 'true'].includes(normalized)) return true;
+  throw new Error(`PROXY_ENFORCE must be 0, 1, false, or true (received "${value}").`);
+}
+
+/**
+ * Rejects unsafe combinations of the proxy-related variables so a
+ * misconfigured deployment cannot start with forwarded-IP trust it cannot
+ * authenticate.
+ */
+function validateProxyConfiguration({ isProduction, clientIpSource, proxySecret, proxyEnforce }) {
+  if (proxyEnforce && !proxySecret) {
+    throw new Error('PROXY_ENFORCE=true requires UMO_PROXY_SECRET to be configured.');
+  }
+  if (proxyEnforce && clientIpSource !== 'forwarded') {
+    throw new Error('PROXY_ENFORCE=true requires CLIENT_IP_SOURCE=forwarded.');
+  }
+  if (isProduction && clientIpSource === 'forwarded' && !proxySecret) {
+    throw new Error('CLIENT_IP_SOURCE=forwarded requires UMO_PROXY_SECRET when NODE_ENV=production.');
+  }
 }
 
 function readPublicOrigin(value) {
@@ -117,15 +184,27 @@ function readCorsOrigins(value, publicOrigin, environment) {
 export function parseEnvironment(source = {}) {
   const nodeEnvironment = readNodeEnvironment(source.NODE_ENV);
   const publicOrigin = readPublicOrigin(source.PUBLIC_ORIGIN);
+  const isProduction = nodeEnvironment === 'production';
+  const clientIpSource = readClientIpSource(source.CLIENT_IP_SOURCE);
+  const clientIpHeader = readClientIpHeader(source.CLIENT_IP_HEADER);
+  const proxySecret = readProxySecret(source.UMO_PROXY_SECRET);
+  const proxyEnforce = readProxyEnforce(source.PROXY_ENFORCE);
+
+  validateProxyConfiguration({ isProduction, clientIpSource, proxySecret, proxyEnforce });
+
   return Object.freeze({
     environment: nodeEnvironment,
-    isProduction: nodeEnvironment === 'production',
+    isProduction,
     port: readPort(source.PORT),
     logLevel: readLogLevel(source.LOG_LEVEL),
     trustProxy: readTrustProxy(source.TRUST_PROXY),
     publicOrigin,
     corsOrigins: readCorsOrigins(source.CORS_ORIGINS, publicOrigin, nodeEnvironment),
     mongoUri: readMongoUri(source.MONGODB_URI),
+    clientIpSource,
+    clientIpHeader,
+    proxySecret,
+    proxyEnforce,
   });
 }
 
@@ -134,6 +213,8 @@ export function parseEnvironment(source = {}) {
  *
  * Deliberately fail-fast: a misconfigured deployment must not start.
  * MONGODB_URI is required in production; the startup sequence enforces that
- * (see server.js). Database credentials never leave this module unmasked.
+ * (see server.js). Forwarded-IP trust (CLIENT_IP_SOURCE=forwarded) and proxy
+ * enforcement (PROXY_ENFORCE) additionally require UMO_PROXY_SECRET, which is
+ * validated here. Database credentials never leave this module unmasked.
  */
 export const env = parseEnvironment(process.env);

@@ -112,6 +112,84 @@ UMO creates sessions automatically; there is no email/password login yet.
 In production, set `PUBLIC_ORIGIN` (recommended) or `CORS_ORIGINS`, otherwise
 state-changing requests without a matching origin are rejected.
 
+## Client IP resolution and proxy trust
+
+Rate limiting keys on the **validated client IP** resolved by
+`src/middleware/clientIp.js` (`req.clientIp`), never on raw forwarded headers
+or on Express `req.ip`/`req.ips` (hop-count based and unsuitable for identity).
+
+- **`CLIENT_IP_SOURCE=socket` (default, local development):** the TCP socket
+  address is used; forwarded headers are ignored entirely. Works with the Vite
+  dev/preview proxies (`/api` → `http://127.0.0.1:3001`) with no secret.
+- **`CLIENT_IP_SOURCE=forwarded`:** forwarded-IP headers
+  (`CLIENT_IP_HEADER`, preferring `x-vercel-forwarded-for`, with `x-forwarded-for`
+  and `x-real-ip` as fallbacks) are trusted **only** when the request carries
+  the `x-umo-proxy-secret` header matching `UMO_PROXY_SECRET`, compared with a
+  timing-safe equality check. Duplicate or comma-joined secret values are
+  rejected. IP values are validated with `net.isIP` and IPv4-mapped IPv6
+  addresses are normalized to plain IPv4. Requests that fail validation fall
+  back to the socket address — never to a client-controlled value — so the
+  worst case is a shared rate-limit bucket, not IP spoofing.
+- **`PROXY_ENFORCE=true`:** requests without a valid secret are rejected with
+  `403 UNTRUSTED_PROXY_REQUEST`, except `/health` and `/api/v1/health`, which
+  stay directly reachable for Render health checks. Enforcement requires
+  forwarded mode and a secret (the server refuses to start otherwise).
+- **Production safety:** production refuses to start with forwarded-IP mode
+  enabled but no secret configured.
+
+## Vercel proxy architecture
+
+The browser-facing API origin is Vercel, which proxies `/api/*` to the Render
+backend (see the root `vercel.json`):
+
+```json
+{
+  "routes": [
+    {
+      "src": "/api/(.*)",
+      "dest": "https://umo-api.onrender.com/api/$1",
+      "transforms": [
+        {
+          "type": "request.headers",
+          "op": "set",
+          "target": { "key": "x-umo-proxy-secret" },
+          "args": "$UMO_PROXY_SECRET",
+          "env": ["UMO_PROXY_SECRET"]
+        }
+      ]
+    }
+  ]
+}
+```
+
+- The legacy `routes` property with a `request.headers` `set` transform is the
+  only `vercel.json` mechanism that can attach a secret request header to an
+  external proxy; higher-level `rewrites` cannot.
+- `op: "set"` replaces any client-supplied `x-umo-proxy-secret` value, so
+  browsers cannot forge the secret.
+- `UMO_PROXY_SECRET` is expanded from the Vercel project environment at request
+  time and is never exposed to the browser bundle. It is a Render- and
+  Vercel-side variable only — not a Vite (`VITE_*`) variable.
+- `Cache-Control: no-store` and `CDN-Cache-Control: no-store` are applied to
+  `/api/*` responses so the Vercel CDN never caches API responses.
+- `.vercelignore` excludes the `server/` directory from Vercel deployments;
+  the backend deploys to Render only.
+
+### Deployment ordering
+
+1. Create/configure the Render service (existing) and the staging Render
+   service (`umo-staging`, separate Atlas database `umo_staging`).
+2. Generate a secret (`openssl rand -hex 32`) and set it as `UMO_PROXY_SECRET`
+   in **both** the Vercel project environment and the Render environment
+   (matching values per environment: production and staging must differ).
+3. Set `CLIENT_IP_SOURCE=forwarded`, `CLIENT_IP_HEADER=x-vercel-forwarded-for`,
+   and `PUBLIC_ORIGIN`/`CORS_ORIGINS` to the Vercel origins on Render.
+4. Deploy the frontend to Vercel. `PROXY_ENFORCE` stays `false` until the
+   proxied pipeline is verified end to end (proxy secret present, forwarded IP
+   resolution, sessions, and rate limiting) on staging.
+5. Only after verification, set `PROXY_ENFORCE=true` on the Render service and
+   redeploy.
+
 ## Player accounts
 
 An anonymous session can create exactly one player account; afterward the same
@@ -168,7 +246,10 @@ IP). Exceeding a limit returns `429 RATE_LIMITED` with `Retry-After`.
 ## Environment variables
 
 See `.env.example`. All variables are optional locally with safe defaults;
-invalid values fail fast at startup. `MONGODB_URI` and realtime-specific
+invalid values fail fast at startup. The proxy-trust variables
+(`CLIENT_IP_SOURCE`, `CLIENT_IP_HEADER`, `UMO_PROXY_SECRET`, `PROXY_ENFORCE`)
+default to socket mode with enforcement off, so local development and current
+deployment behaviour are unchanged. `MONGODB_URI` and realtime-specific
 variables are **not** required yet and will be validated once their
 integration phases begin.
 

@@ -10,12 +10,19 @@ const DEFAULT_MAX_ENTRIES = 10_000;
  * fine, but horizontal scaling requires a shared store (e.g. Redis). The map is
  * bounded and expired buckets are pruned on a timer that never keeps the
  * process alive.
+ *
+ * The default key uses `req.clientIp` — the validated IP from
+ * `middleware/clientIp.js` — so proxied requests are identified by the real
+ * client IP rather than the socket address of the proxy connection.
  */
 export function createRateLimiter({
   limit,
   windowMs = DEFAULT_RATE_LIMIT_WINDOW_MS,
   maxEntries = DEFAULT_MAX_ENTRIES,
-  keyGenerator = (req) => req.ip ?? 'unknown',
+  // Rate-limit identity: prefer the validated client IP resolved by
+  // `middleware/clientIp.js`; fall back to Express `req.ip` and, finally, a
+  // shared bucket. Never key on raw forwarded headers.
+  keyGenerator = (req) => req.clientIp ?? req.ip ?? 'unknown',
   now = () => Date.now(),
   autoCleanup = true,
 } = {}) {

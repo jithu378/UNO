@@ -75,6 +75,24 @@ export default defineConfig({
   ],
   server: {
     port: 5173,
+    // Local development proxies API traffic to the backend on port 3001 so
+    // the browser-facing origin stays http://localhost:5173. No proxy secret
+    // is needed locally: the backend resolves client IPs from the socket.
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:3001',
+        changeOrigin: true,
+      },
+    },
+  },
+  preview: {
+    // Same API proxy for `npm run preview` against the production build.
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:3001',
+        changeOrigin: true,
+      },
+    },
   },
 });
 
