@@ -11,6 +11,7 @@ import LandscapeGuard from './components/ui/LandscapeGuard.jsx';
 import { getDOB, isValidStoredDOB } from './utils/dobStorage.js';
 import { getProfileAvatarUrl } from './data/profileAvatars.js';
 import { getPlayerProfile } from './utils/playerProfileStorage.js';
+import { ensureSession } from './api/session.js';
 
 /* ── Application screens in flow order ───────────────────── */
 const SCREENS = {
@@ -31,21 +32,51 @@ function addAvatarUrl(profile) {
   };
 }
 
+function getSessionErrorMessage(error) {
+  if (error?.code === 'REQUEST_TIMEOUT') {
+    return 'The server took too long to respond. Please check your connection and try again.';
+  }
+  if (error?.code === 'NETWORK_ERROR') {
+    return 'The UMO server could not be reached. Check your connection and try again.';
+  }
+  return error?.message || 'Your game session could not be started. Please try again.';
+}
+
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState(SCREENS.SPLASH);
   const [playerProfile, setPlayerProfile] = useState(null);
+  const [sessionStatus, setSessionStatus] = useState('idle');
+  const [sessionError, setSessionError] = useState(null);
+
+  /* Establish the server session while the startup loading screen is visible */
+  const startSessionBootstrap = useCallback(() => {
+    setSessionStatus('loading');
+    setSessionError(null);
+
+    ensureSession()
+      .then(() => {
+        setSessionStatus('ready');
+      })
+      .catch((error) => {
+        setSessionStatus('error');
+        setSessionError(error);
+      });
+  }, []);
 
   /* Navigate after splash completes */
   const handleSplashComplete = useCallback(() => {
+    startSessionBootstrap();
     setCurrentScreen(SCREENS.LOADING);
-  }, []);
+  }, [startSessionBootstrap]);
 
   const openProfileCreation = useCallback(() => {
     setCurrentScreen(SCREENS.PROFILE);
   }, []);
 
-  /* Navigate after loading completes — require valid DOB and player profile */
+  /* Navigate after loading completes — require a server session, valid DOB and player profile */
   const handleLoadingComplete = useCallback(() => {
+    if (sessionStatus !== 'ready') return;
+
     const stored = getDOB();
     const profile = getPlayerProfile();
     if (!stored || !isValidStoredDOB(stored)) {
@@ -59,7 +90,7 @@ export default function App() {
     } else {
       openProfileCreation();
     }
-  }, [openProfileCreation]);
+  }, [openProfileCreation, sessionStatus]);
 
   /* Continue to profile creation unless a valid profile is already saved */
   const handleDOBComplete = useCallback(() => {
@@ -112,7 +143,12 @@ export default function App() {
         <SplashScreen onComplete={handleSplashComplete} />
       )}
       {currentScreen === SCREENS.LOADING && (
-        <LoadingScreen onComplete={handleLoadingComplete} />
+        <LoadingScreen
+          onComplete={handleLoadingComplete}
+          isReady={sessionStatus === 'ready'}
+          error={sessionStatus === 'error' ? getSessionErrorMessage(sessionError) : null}
+          onRetry={startSessionBootstrap}
+        />
       )}
       {currentScreen === SCREENS.DOB && (
         <DOBScreen onComplete={handleDOBComplete} />
