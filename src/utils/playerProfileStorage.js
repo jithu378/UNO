@@ -285,6 +285,38 @@ export function createPlayerProfile({ displayName, username, avatarId }) {
   }
 }
 
+/**
+ * Caches a profile returned by the registration API. The server-generated
+ * player ID is authoritative; this function never creates one locally.
+ */
+export function saveRegisteredPlayerProfile({ playerId, displayName, username, avatarId, createdAt }) {
+  try {
+    const normalizedUsername = normalizeUsername(username);
+    const profile = {
+      playerId: normalizePlayerId(playerId),
+      displayName: normalizeDisplayName(displayName),
+      username: normalizedUsername,
+      avatarId: resolveAvatarId(avatarId) ?? '',
+      createdAt: normalizeCreatedAt(createdAt) ?? '',
+    };
+    if (!normalizedUsername) profile.usernameStatus = PENDING_USERNAME_STATUS;
+
+    if (!isValidPlayerProfile(profile)) {
+      return { success: false, error: 'The server returned an incomplete player profile. Please try again.' };
+    }
+
+    const unreadableProfile = readStoredProfileRaw();
+    if (unreadableProfile && !preserveUnreadableProfile(unreadableProfile)) {
+      return { success: false, error: 'The existing profile data could not be preserved. Please free up browser storage and try again.' };
+    }
+
+    return persistPlayerProfile(profile);
+  } catch (error) {
+    console.error('Unable to save the registered UMO player profile.', error);
+    return { success: false, error: 'Your profile could not be saved on this device. Check your browser storage and try again.' };
+  }
+}
+
 export function savePlayerProfile({ displayName, avatarId }) {
   try {
     const existingProfile = getPlayerProfile();
