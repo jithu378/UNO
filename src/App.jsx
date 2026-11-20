@@ -11,7 +11,7 @@ import LandscapeGuard from './components/ui/LandscapeGuard.jsx';
 import { getDOB, isValidStoredDOB } from './utils/dobStorage.js';
 import { getProfileAvatarUrl } from './data/profileAvatars.js';
 import { getPlayerProfile } from './utils/playerProfileStorage.js';
-import { ensureSession } from './api/session.js';
+import { restorePlayerProfile } from './api/profileRestoration.js';
 
 /* ── Application screens in flow order ───────────────────── */
 const SCREENS = {
@@ -32,65 +32,76 @@ function addAvatarUrl(profile) {
   };
 }
 
-function getSessionErrorMessage(error) {
-  if (error?.code === 'REQUEST_TIMEOUT') {
-    return 'The server took too long to respond. Please check your connection and try again.';
+function getStartupErrorMessage(error) {
+  switch (error?.code) {
+    case 'REQUEST_TIMEOUT':
+      return 'The server took too long to respond. Please check your connection and try again.';
+    case 'NETWORK_ERROR':
+      return 'The UMO server could not be reached. Check your connection and try again.';
+    case 'ACCOUNT_ALREADY_EXISTS':
+      return 'This browser session is already linked to a player account. Try again to load it.';
+    case 'SESSION_REQUIRED':
+    case 'SESSION_INVALID':
+      return 'Your game session could not be verified. Reload the app and try again.';
+    default:
+      return 'Your player profile could not be loaded. Please try again.';
   }
-  if (error?.code === 'NETWORK_ERROR') {
-    return 'The UMO server could not be reached. Check your connection and try again.';
-  }
-  return error?.message || 'Your game session could not be started. Please try again.';
 }
 
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState(SCREENS.SPLASH);
   const [playerProfile, setPlayerProfile] = useState(null);
-  const [sessionStatus, setSessionStatus] = useState('idle');
-  const [sessionError, setSessionError] = useState(null);
+  const [startupStatus, setStartupStatus] = useState('idle');
+  const [startupError, setStartupError] = useState(null);
+  const [startupResult, setStartupResult] = useState(null);
 
-  /* Establish the server session while the startup loading screen is visible */
-  const startSessionBootstrap = useCallback(() => {
-    setSessionStatus('loading');
-    setSessionError(null);
+  /* Establish the session, then restore the server player while loading */
+  const startStartup = useCallback(() => {
+    setStartupStatus('loading');
+    setStartupError(null);
+    setStartupResult(null);
 
-    ensureSession()
-      .then(() => {
-        setSessionStatus('ready');
+    restorePlayerProfile()
+      .then((result) => {
+        setStartupResult(result);
+        setStartupStatus('ready');
       })
       .catch((error) => {
-        setSessionStatus('error');
-        setSessionError(error);
+        console.error('Unable to restore the UMO player profile.', error);
+        setStartupStatus('error');
+        setStartupError(error);
       });
   }, []);
 
   /* Navigate after splash completes */
   const handleSplashComplete = useCallback(() => {
-    startSessionBootstrap();
+    startStartup();
     setCurrentScreen(SCREENS.LOADING);
-  }, [startSessionBootstrap]);
+  }, [startStartup]);
 
   const openProfileCreation = useCallback(() => {
     setCurrentScreen(SCREENS.PROFILE);
   }, []);
 
-  /* Navigate after loading completes — require a server session, valid DOB and player profile */
+  /* Continue only after the server confirmed the account or onboarding applies */
   const handleLoadingComplete = useCallback(() => {
-    if (sessionStatus !== 'ready') return;
+    if (startupStatus !== 'ready' || !startupResult) return;
+
+    const profile = startupResult.profile;
+    if (profile) setPlayerProfile(addAvatarUrl(profile));
 
     const stored = getDOB();
-    const profile = getPlayerProfile();
     if (!stored || !isValidStoredDOB(stored)) {
       setCurrentScreen(SCREENS.DOB);
       return;
     }
 
     if (profile) {
-      setPlayerProfile(addAvatarUrl(profile));
       setCurrentScreen(SCREENS.HOME);
     } else {
       openProfileCreation();
     }
-  }, [openProfileCreation, sessionStatus]);
+  }, [openProfileCreation, startupResult, startupStatus]);
 
   /* Continue to profile creation unless a valid profile is already saved */
   const handleDOBComplete = useCallback(() => {
@@ -145,9 +156,9 @@ export default function App() {
       {currentScreen === SCREENS.LOADING && (
         <LoadingScreen
           onComplete={handleLoadingComplete}
-          isReady={sessionStatus === 'ready'}
-          error={sessionStatus === 'error' ? getSessionErrorMessage(sessionError) : null}
-          onRetry={startSessionBootstrap}
+          isReady={startupStatus === 'ready'}
+          error={startupStatus === 'error' ? getStartupErrorMessage(startupError) : null}
+          onRetry={startStartup}
         />
       )}
       {currentScreen === SCREENS.DOB && (

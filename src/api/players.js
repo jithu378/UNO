@@ -57,7 +57,7 @@ const REGISTRATION_ERRORS = Object.freeze({
 let inFlightRegistration = null;
 
 /** Validates and allowlists the server-returned player representation. */
-function toRegisteredProfile({ data, meta } = {}) {
+export function toPlayerProfile({ data, meta } = {}) {
   const requestId = meta?.requestId ?? null;
   const hasValidUsername = data?.username === null
     || data?.username === undefined
@@ -107,7 +107,7 @@ export function registerPlayer({
       username,
       avatarId,
     });
-    return toRegisteredProfile({ data, meta });
+    return toPlayerProfile({ data, meta });
   })().finally(() => {
     if (inFlightRegistration === request) inFlightRegistration = null;
   });
