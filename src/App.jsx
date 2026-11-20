@@ -116,15 +116,22 @@ export default function App() {
   }, [openProfileCreation]);
 
   const openEditProfile = useCallback(() => {
-    const profile = getPlayerProfile();
-    if (!profile) {
-      openProfileCreation();
-      return;
+    if (!playerProfile) {
+      const profile = getPlayerProfile();
+      if (!profile) {
+        openProfileCreation();
+        return;
+      }
+
+      setPlayerProfile(addAvatarUrl(profile));
     }
 
-    setPlayerProfile(addAvatarUrl(profile));
     setCurrentScreen(SCREENS.EDIT_PROFILE);
-  }, [openProfileCreation]);
+  }, [openProfileCreation, playerProfile]);
+
+  const handleProfileUpdated = useCallback((profile) => {
+    setPlayerProfile(addAvatarUrl(profile));
+  }, []);
 
   const handleProfileEditComplete = useCallback((profile) => {
     setPlayerProfile(addAvatarUrl(profile));
@@ -171,6 +178,7 @@ export default function App() {
         <EditProfileScreen
           profile={playerProfile}
           onSave={handleProfileEditComplete}
+          onProfileUpdate={handleProfileUpdated}
           onCancel={returnHome}
         />
       )}

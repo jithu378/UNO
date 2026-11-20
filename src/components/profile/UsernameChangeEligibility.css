@@ -28,34 +28,10 @@
   font-weight: 800;
 }
 
-.username-change-eligibility__policy {
-  display: grid;
-  gap: 5px;
-  padding: 0;
-  list-style: none;
+.username-change-eligibility__note {
   color: var(--color-text-secondary);
   font-size: 0.72rem;
   line-height: 1.35;
-}
-
-.username-change-eligibility__policy li {
-  position: relative;
-  padding-left: 11px;
-}
-
-.username-change-eligibility__policy li::before {
-  position: absolute;
-  top: 0.58em;
-  left: 0;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: var(--color-gold-dark);
-  content: '';
-}
-
-.username-change-eligibility__policy strong {
-  color: rgba(255, 244, 234, 0.9);
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
@@ -65,7 +41,7 @@
   }
 
   .username-change-eligibility__status,
-  .username-change-eligibility__policy {
+  .username-change-eligibility__note {
     font-size: 0.68rem;
   }
 }

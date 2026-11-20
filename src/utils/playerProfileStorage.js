@@ -338,3 +338,18 @@ export function savePlayerProfile({ displayName, avatarId }) {
     return { success: false, error: 'Your profile could not be saved on this device. Please try again.' };
   }
 }
+
+/**
+ * Caches a profile that the server has already confirmed.
+ *
+ * The server remains authoritative, so a local storage failure is reported but
+ * never replaces or invalidates the confirmed server representation.
+ */
+export function cacheServerPlayerProfile(profile, saveProfile = saveRegisteredPlayerProfile) {
+  const cached = saveProfile(profile);
+  if (!cached?.success) {
+    console.error('Unable to cache the updated UMO player profile.', cached?.error);
+    return profile;
+  }
+  return cached.profile;
+}
