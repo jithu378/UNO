@@ -11,6 +11,7 @@ import { apiClient } from './client.js';
 import { ensureSession } from './session.js';
 import { registerPlayer, toPlayerProfile } from './players.js';
 import { PROFILE_AVATARS } from '../data/profileAvatars.js';
+import { getDOB, isValidStoredDOB, saveDOB } from '../utils/dobStorage.js';
 import {
   clearCachedPlayerProfile,
   getPlayerProfile,
@@ -24,6 +25,9 @@ export const PROFILE_RESTORATION_STATUS = Object.freeze({
   AUTHENTICATED: 'authenticated',
   MIGRATED: 'migrated',
   ONBOARDING: 'onboarding',
+  // A valid legacy profile exists, but registration now requires DOB and the
+  // local cache does not contain one.
+  LEGACY_DOB_REQUIRED: 'legacy-dob-required',
 });
 
 const AVATAR_IDS = new Set(PROFILE_AVATARS.map(avatar => avatar.id));
@@ -31,10 +35,11 @@ const AVATAR_IDS = new Set(PROFILE_AVATARS.map(avatar => avatar.id));
 let inFlightRestoration = null;
 
 /**
- * A legacy profile can only be migrated when every field is already valid
- * server input. The old player ID and creation time are deliberately excluded.
+ * A legacy profile can only be migrated when every profile field is already
+ * valid server input. The old player ID and creation time are deliberately
+ * excluded. DOB is handled separately because it is now mandatory.
  */
-function getLegacyRegistrationFields(profile) {
+function getLegacyProfileFields(profile) {
   if (!profile || typeof profile !== 'object') return null;
 
   const displayName = validateDisplayName(profile.displayName);
@@ -88,6 +93,8 @@ export function restorePlayerProfile({
   ensureSessionImpl = ensureSession,
   registerPlayerImpl = registerPlayer,
   getLocalProfile = getPlayerProfile,
+  getLocalDOB = getDOB,
+  saveLocalDOB = saveDOB,
   isAccountLinked = isPlayerProfileAccountLinked,
   clearProfile = clearCachedPlayerProfile,
   saveProfile = saveRegisteredPlayerProfile,
@@ -107,9 +114,21 @@ export function restorePlayerProfile({
     }
 
     if (serverProfile) {
+      // The server is authoritative. When it has a date of birth it replaces
+      // any stale local value; when it does not, the existing local cache is
+      // left untouched rather than being cleared or invented.
+      if (typeof serverProfile.dob === 'string' && serverProfile.dob) {
+        if (!saveLocalDOB(serverProfile.dob)) {
+          console.error('Unable to cache the server-confirmed UMO date of birth.');
+        }
+      }
+
       return {
         status: PROFILE_RESTORATION_STATUS.AUTHENTICATED,
         profile: cacheProfile(serverProfile, saveProfile),
+        // Kept outside the cached profile shape so DOB is only ever stored in
+        // its dedicated cache or the authenticated account response.
+        dob: typeof serverProfile.dob === 'string' ? serverProfile.dob : null,
       };
     }
 
@@ -123,23 +142,39 @@ export function restorePlayerProfile({
       if (!clearProfile()) {
         console.error('Unable to clear the stale UMO player profile after session expiry.');
       }
-      return { status: PROFILE_RESTORATION_STATUS.ONBOARDING, profile: null };
+      return { status: PROFILE_RESTORATION_STATUS.ONBOARDING, profile: null, dob: null };
     }
 
-    const legacyFields = getLegacyRegistrationFields(localProfile);
+    const legacyFields = getLegacyProfileFields(localProfile);
     if (!legacyFields) {
-      return { status: PROFILE_RESTORATION_STATUS.ONBOARDING, profile: null };
+      return { status: PROFILE_RESTORATION_STATUS.ONBOARDING, profile: null, dob: null };
+    }
+
+    const localDOB = getLocalDOB();
+    if (!isValidStoredDOB(localDOB)) {
+      // Registration now requires DOB. Keep the legacy profile in place and
+      // let the app collect a date before attempting the migration; never
+      // register with an invented or missing value.
+      return {
+        status: PROFILE_RESTORATION_STATUS.LEGACY_DOB_REQUIRED,
+        profile: null,
+        dob: null,
+      };
     }
 
     try {
       const registered = await registerPlayerImpl({
         ...legacyFields,
+        dob: localDOB,
         client,
         ensureSessionImpl,
       });
       return {
         status: PROFILE_RESTORATION_STATUS.MIGRATED,
         profile: cacheProfile(registered, saveProfile),
+        // The registration response is a public payload and never echoes DOB.
+        // The local cache already holds the value that was sent.
+        dob: null,
       };
     } catch (error) {
       // The session was bound by another tab between the GET and the POST.
@@ -153,7 +188,7 @@ export function restorePlayerProfile({
         console.warn('The legacy local username is no longer available.', {
           requestId: error.requestId ?? null,
         });
-        return { status: PROFILE_RESTORATION_STATUS.ONBOARDING, profile: null };
+        return { status: PROFILE_RESTORATION_STATUS.ONBOARDING, profile: null, dob: null };
       }
 
       throw error;

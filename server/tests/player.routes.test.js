@@ -13,6 +13,7 @@ import { requestContext } from '../src/middleware/requestContext.js';
 import { PLAYER_AVATAR_IDS } from '../src/models/player.model.js';
 
 const AVATAR_ID = PLAYER_AVATAR_IDS[0];
+const DOB = '1998-02-28';
 const NOW = new Date('2026-06-01T12:00:00.000Z');
 
 const ANONYMOUS_AUTH = {
@@ -36,6 +37,7 @@ function fakePlayer(overrides = {}) {
     username: 'alice_01',
     displayName: 'Alice',
     avatarId: AVATAR_ID,
+    dob: '1998-02-28',
     createdAt: NOW,
     usernameChangeCount: 3,
     usernameChangedAt: NOW,
@@ -170,6 +172,7 @@ test('POST /api/v1/players creates an account from the anonymous session', async
         displayName: '  Alice  ',
         avatarId: AVATAR_ID,
         username: '  Alice_01 ',
+        dob: '1998-02-28',
       }),
     });
 
@@ -190,6 +193,8 @@ test('POST /api/v1/players creates an account from the anonymous session', async
     assert.equal(JSON.stringify(body).includes('mongo-object-id'), false);
     assert.equal(JSON.stringify(body).includes('usernameChangeCount'), false);
     assert.equal(JSON.stringify(body).includes('matchesCompleted'), false);
+    // Registration responses are public player payloads and never carry DOB.
+    assert.equal(JSON.stringify(body).includes('"dob"'), false);
 
     assert.equal(calls.createAccount.length, 1);
     const [created] = calls.createAccount;
@@ -208,11 +213,62 @@ test('POST /api/v1/players accepts an account without a username', async () => {
     const response = await fetch(`${baseUrl(server)}/api/v1/players`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ displayName: 'Alice', avatarId: AVATAR_ID }),
+      body: JSON.stringify({
+        displayName: 'Alice',
+        avatarId: AVATAR_ID,
+        dob: '1998-02-28',
+      }),
     });
 
     assert.equal(response.status, 201);
     assert.equal(calls.createAccount[0].username, undefined);
+  });
+});
+
+test('POST /api/v1/players rejects missing or null DOB', async () => {
+  const { service, calls } = createFakeService();
+
+  await withServer({ service, auth: ANONYMOUS_AUTH }, async (server) => {
+    for (const body of [
+      { displayName: 'Alice', avatarId: AVATAR_ID },
+      { displayName: 'Alice', avatarId: AVATAR_ID, dob: null },
+    ]) {
+      const response = await fetch(`${baseUrl(server)}/api/v1/players`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+
+      assert.equal(response.status, 400);
+      const payload = await response.json();
+      assert.equal(payload.error.code, 'VALIDATION_ERROR');
+      assert.ok(payload.error.details.fields.dob);
+    }
+
+    assert.equal(calls.createAccount.length, 0);
+  });
+});
+
+test('POST /api/v1/players accepts DOB and forwards only validated account fields', async () => {
+  const { service, calls } = createFakeService();
+
+  await withServer({ service, auth: ANONYMOUS_AUTH }, async (server) => {
+    const response = await fetch(`${baseUrl(server)}/api/v1/players`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        displayName: 'Alice',
+        avatarId: AVATAR_ID,
+        username: 'alice_01',
+        dob: '1998-02-28',
+      }),
+    });
+
+    assert.equal(response.status, 201);
+    assert.equal(calls.createAccount[0].dob, '1998-02-28');
+
+    const body = await response.json();
+    assert.equal(Object.hasOwn(body.data, 'dob'), false);
   });
 });
 
@@ -223,7 +279,7 @@ test('POST /api/v1/players requires a valid session', async () => {
     const response = await fetch(`${baseUrl(server)}/api/v1/players`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ displayName: 'Alice', avatarId: AVATAR_ID }),
+      body: JSON.stringify({ displayName: 'Alice', avatarId: AVATAR_ID, dob: DOB }),
     });
 
     assert.equal(response.status, 401);
@@ -245,7 +301,7 @@ test('POST /api/v1/players rejects a player-bound session', async () => {
     const response = await fetch(`${baseUrl(server)}/api/v1/players`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ displayName: 'Alice', avatarId: AVATAR_ID }),
+      body: JSON.stringify({ displayName: 'Alice', avatarId: AVATAR_ID, dob: DOB }),
     });
 
     assert.equal(response.status, 409);
@@ -258,12 +314,15 @@ test('account creation rejects restricted fields and invalid payloads', async ()
 
   await withServer({ service, auth: ANONYMOUS_AUTH }, async (server) => {
     const cases = [
-      [{ avatarId: AVATAR_ID }, 'displayName'],
-      [{ displayName: 'A', avatarId: AVATAR_ID }, 'displayName'],
-      [{ displayName: 'Alice', avatarId: 'not-approved.png' }, 'avatarId'],
-      [{ displayName: 'Alice', avatarId: AVATAR_ID, playerId: `UMO-${'B'.repeat(32)}` }, 'playerId'],
-      [{ displayName: 'Alice', avatarId: AVATAR_ID, matchesCompleted: 999 }, 'matchesCompleted'],
-      [{ displayName: 'Alice', avatarId: AVATAR_ID, usernameChangeCount: 0 }, 'usernameChangeCount'],
+      [{ avatarId: AVATAR_ID, dob: DOB }, 'displayName'],
+      [{ displayName: 'A', avatarId: AVATAR_ID, dob: DOB }, 'displayName'],
+      [{ displayName: 'Alice', avatarId: 'not-approved.png', dob: DOB }, 'avatarId'],
+      [{ displayName: 'Alice', avatarId: AVATAR_ID, dob: DOB, playerId: `UMO-${'B'.repeat(32)}` }, 'playerId'],
+      [{ displayName: 'Alice', avatarId: AVATAR_ID, dob: DOB, matchesCompleted: 999 }, 'matchesCompleted'],
+      [{ displayName: 'Alice', avatarId: AVATAR_ID, dob: DOB, usernameChangeCount: 0 }, 'usernameChangeCount'],
+      [{ displayName: 'Alice', avatarId: AVATAR_ID, dob: '2999-01-01' }, 'dob'],
+      [{ displayName: 'Alice', avatarId: AVATAR_ID, dob: '2026-02-30' }, 'dob'],
+      [{ displayName: 'Alice', avatarId: AVATAR_ID, dob: 'yesterday' }, 'dob'],
     ];
 
     for (const [body, field] of cases) {
@@ -294,8 +353,24 @@ test('GET /api/v1/players/me returns only the session-linked player', async () =
     assert.equal(body.data.playerId, fakePlayer().playerId);
     assert.equal(body.data.username, 'alice_01');
     assert.equal(body.data.displayName, 'Alice');
+    assert.equal(body.data.dob, '1998-02-28');
     assert.equal(JSON.stringify(body).includes('mongo-object-id'), false);
     assert.deepEqual(calls.getPlayer, ['player-1']);
+  });
+});
+
+test('GET /api/v1/players/me returns null DOB for a legacy account', async () => {
+  const { service } = createFakeService({
+    getResult: fakePlayer({ dob: undefined }),
+  });
+
+  await withServer({ service, auth: PLAYER_AUTH }, async (server) => {
+    const response = await fetch(`${baseUrl(server)}/api/v1/players/me`);
+
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(Object.hasOwn(body.data, 'dob'), true);
+    assert.equal(body.data.dob, null);
   });
 });
 
@@ -326,6 +401,8 @@ test('PATCH /api/v1/players/me applies only allowlisted profile fields', async (
     assert.equal(response.status, 200);
     const body = await response.json();
     assert.equal(body.data.displayName, 'New Name');
+    // Profile updates remain public payloads and must not echo DOB.
+    assert.equal(Object.hasOwn(body.data, 'dob'), false);
     assert.deepEqual(calls.updateProfile, [{
       playerObjectId: 'player-1',
       updates: { displayName: 'New Name', avatarId: AVATAR_ID },
@@ -337,7 +414,7 @@ test('PATCH /api/v1/players/me rejects restricted fields and empty updates', asy
   const { service, calls } = createFakeService();
 
   await withServer({ service, auth: PLAYER_AUTH }, async (server) => {
-    for (const field of ['playerId', 'username', 'matchesCompleted', 'usernameChangeCount', 'createdAt']) {
+    for (const field of ['playerId', 'username', 'dob', 'matchesCompleted', 'usernameChangeCount', 'createdAt']) {
       const response = await fetch(`${baseUrl(server)}/api/v1/players/me`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
@@ -503,7 +580,7 @@ test('account creation is rate limited per IP', async () => {
       const response = await fetch(`${baseUrl(server)}/api/v1/players`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ displayName: 'Alice', avatarId: AVATAR_ID }),
+        body: JSON.stringify({ displayName: 'Alice', avatarId: AVATAR_ID, dob: DOB }),
       });
       assert.equal(response.status, 201);
     }
@@ -511,7 +588,7 @@ test('account creation is rate limited per IP', async () => {
     const limited = await fetch(`${baseUrl(server)}/api/v1/players`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ displayName: 'Alice', avatarId: AVATAR_ID }),
+      body: JSON.stringify({ displayName: 'Alice', avatarId: AVATAR_ID, dob: DOB }),
     });
 
     assert.equal(limited.status, 429);
@@ -540,7 +617,7 @@ test('the real player service rejects a bound session without opening a transact
         'content-type': 'application/json',
         cookie: 'umo_session=raw-session-token',
       },
-      body: JSON.stringify({ displayName: 'Alice', avatarId: AVATAR_ID }),
+      body: JSON.stringify({ displayName: 'Alice', avatarId: AVATAR_ID, dob: DOB }),
     });
 
     assert.equal(response.status, 409);
@@ -569,7 +646,7 @@ test('player and username routes are mounted under /api/v1', async () => {
         'content-type': 'application/json',
         origin: 'https://evil.example.com',
       },
-      body: JSON.stringify({ displayName: 'Alice', avatarId: AVATAR_ID }),
+      body: JSON.stringify({ displayName: 'Alice', avatarId: AVATAR_ID, dob: DOB }),
     });
     assert.equal(crossSite.status, 403);
     assert.equal((await crossSite.json()).error.code, 'ORIGIN_NOT_ALLOWED');

@@ -6,6 +6,20 @@
 const DOB_KEY = 'umo_user_dob_v1';
 
 /**
+ * Furthest timezone ahead of UTC (UTC+14). Mirrors the server's date-of-birth
+ * check so a server-confirmed value is not rejected on a device behind UTC.
+ */
+const MAX_DOB_UTC_OFFSET_HOURS = 14;
+
+function latestAllowedDOBDateString(now = new Date()) {
+  const latest = new Date(now.getTime() + MAX_DOB_UTC_OFFSET_HOURS * 60 * 60 * 1000);
+  const year = latest.getUTCFullYear();
+  const month = String(latest.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(latest.getUTCDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/**
  * Retrieve the stored DOB string from localStorage.
  * Returns null if nothing is stored or on any error.
  */
@@ -59,10 +73,9 @@ export function isValidStoredDOB(stored) {
   const date = new Date(stored + 'T00:00:00');
   if (isNaN(date.getTime())) return false;
 
-  // Must not be in the future
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  if (date > today) return false;
+  // Must not be in the future. The UTC+14 allowance keeps the device and the
+  // server consistent around midnight and across the date line.
+  if (stored > latestAllowedDOBDateString()) return false;
 
   // Must represent a real date (e.g. reject Feb 30)
   const [year, month, day] = stored.split('-').map(Number);

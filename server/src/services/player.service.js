@@ -72,7 +72,7 @@ export function createPlayerService({
    * A client-supplied player ID is impossible: the model factory generates it
    * and the route only passes the allowlisted fields.
    */
-  async function createAccount({ session, sessionToken, displayName, avatarId, username }) {
+  async function createAccount({ session, sessionToken, displayName, avatarId, username, dob }) {
     if (!sessionToken) {
       throw new AppError(401, 'SESSION_REQUIRED', 'A valid session is required.');
     }
@@ -86,7 +86,10 @@ export function createPlayerService({
 
     try {
       return await runInTransaction(async (dbSession) => {
-        const player = PlayerModel.createAccount({ displayName, avatarId, username });
+        const accountFields = { displayName, avatarId, username };
+        if (dob !== undefined) accountFields.dob = dob;
+
+        const player = PlayerModel.createAccount(accountFields);
         await player.save({ session: dbSession });
 
         const bound = await sessions.bindSessionToPlayer(sessionToken, player._id, { dbSession });
@@ -110,9 +113,12 @@ export function createPlayerService({
     }
   }
 
-  /** Loads the player referenced by the authenticated session. */
+  /**
+   * Loads the player referenced by the authenticated session, including DOB.
+   * Every other query leaves the sensitive field unselected.
+   */
   async function getPlayer(playerObjectId) {
-    const player = await PlayerModel.findById(playerObjectId);
+    const player = await PlayerModel.findById(playerObjectId, '+dob');
     if (!player) throw sessionInvalidError();
     return player;
   }

@@ -45,7 +45,7 @@ export default function DOBScreen({ onComplete }) {
     setTimeout(() => setIsShaking(false), 500);
   }, []);
 
-  const handleSubmit = useCallback((e) => {
+  const handleSubmit = useCallback(async (e) => {
     e.preventDefault();
     if (submitted) return;
 
@@ -64,7 +64,20 @@ export default function DOBScreen({ onComplete }) {
 
     setSubmitted(true);
     setError('');
-    onComplete();
+
+    try {
+      // A legacy account migration can fail after DOB is saved. Keep the date
+      // cached, re-enable the form, and show a player-safe message so the
+      // player can retry without re-entering it.
+      await onComplete?.();
+    } catch (error) {
+      const message = typeof error?.message === 'string' && error.message
+        ? error.message
+        : 'Your profile could not be completed. Please try again.';
+      setSubmitted(false);
+      setError(message);
+      triggerShake();
+    }
   }, [day, month, year, submitted, triggerShake, onComplete]);
 
   /* Build year options: 1900 → current year (most recent first) */
@@ -154,8 +167,8 @@ export default function DOBScreen({ onComplete }) {
 
         {/* Privacy note */}
         <p className="dob-privacy">
-          Your date of birth is stored only on this device.
-          It is never shared with anyone.
+          Your date of birth is saved with your player account and cached on this device.
+          It is never shown to other players.
         </p>
       </div>
     </div>

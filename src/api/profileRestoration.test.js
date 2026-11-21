@@ -28,13 +28,24 @@ function apiError(code, extra = {}) {
 function createHarness({
   getHandler,
   legacyProfile = null,
+  localDOB = null,
   registerResult,
   registerError,
   saveResult,
+  saveDOBResult = true,
   accountLinked = false,
   clearResult = true,
 } = {}) {
-  const calls = { ensure: 0, get: [], register: [], save: [], localReads: 0, clear: 0 };
+  const calls = {
+    ensure: 0,
+    get: [],
+    register: [],
+    save: [],
+    saveDOB: [],
+    localReads: 0,
+    localDOBReads: 0,
+    clear: 0,
+  };
 
   const client = {
     async get(...args) {
@@ -59,6 +70,16 @@ function createHarness({
     return legacyProfile;
   };
 
+  const getLocalDOB = () => {
+    calls.localDOBReads += 1;
+    return localDOB;
+  };
+
+  const saveLocalDOB = (dob) => {
+    calls.saveDOB.push(dob);
+    return saveDOBResult;
+  };
+
   const saveProfile = (profile) => {
     calls.save.push(profile);
     return saveResult ?? { success: true, profile };
@@ -77,6 +98,8 @@ function createHarness({
     ensureSessionImpl,
     registerPlayerImpl,
     getLocalProfile,
+    getLocalDOB,
+    saveLocalDOB,
     isAccountLinked,
     clearProfile,
     saveProfile,
@@ -89,6 +112,8 @@ function restoreOptions(harness) {
     ensureSessionImpl: harness.ensureSessionImpl,
     registerPlayerImpl: harness.registerPlayerImpl,
     getLocalProfile: harness.getLocalProfile,
+    getLocalDOB: harness.getLocalDOB,
+    saveLocalDOB: harness.saveLocalDOB,
     isAccountLinked: harness.isAccountLinked,
     clearProfile: harness.clearProfile,
     saveProfile: harness.saveProfile,
@@ -108,6 +133,49 @@ test('restores the server-linked player and caches it', async () => {
   assert.deepEqual(harness.calls.get, [['/players/me']]);
   assert.equal(harness.calls.register.length, 0);
   assert.deepEqual(harness.calls.save, [SERVER_PLAYER]);
+});
+
+test('a server-confirmed DOB is cached and replaces a stale local value', async () => {
+  const serverPlayer = { ...SERVER_PLAYER, dob: '1998-02-28' };
+  const harness = createHarness({
+    getHandler: () => ({ data: serverPlayer, meta: { requestId: 'req-me' } }),
+    localDOB: '1990-01-01',
+  });
+
+  const result = await restorePlayerProfile(restoreOptions(harness));
+
+  assert.equal(result.status, PROFILE_RESTORATION_STATUS.AUTHENTICATED);
+  assert.equal(result.dob, '1998-02-28');
+  assert.deepEqual(harness.calls.saveDOB, ['1998-02-28']);
+  // A server DOB means the stale local value is never consulted.
+  assert.equal(harness.calls.localDOBReads, 0);
+});
+
+test('a legacy account without a server DOB keeps the local cache unchanged', async () => {
+  const harness = createHarness({
+    getHandler: () => ({ data: SERVER_PLAYER, meta: { requestId: 'req-me' } }),
+    localDOB: '1990-01-01',
+  });
+
+  const result = await restorePlayerProfile(restoreOptions(harness));
+
+  assert.equal(result.status, PROFILE_RESTORATION_STATUS.AUTHENTICATED);
+  assert.equal(result.dob, null);
+  assert.deepEqual(harness.calls.saveDOB, []);
+});
+
+test('a DOB cache failure does not invalidate the authenticated profile', async () => {
+  const serverPlayer = { ...SERVER_PLAYER, dob: '1998-02-28' };
+  const harness = createHarness({
+    getHandler: () => ({ data: serverPlayer, meta: { requestId: 'req-me' } }),
+    saveDOBResult: false,
+  });
+
+  const result = await restorePlayerProfile(restoreOptions(harness));
+
+  assert.equal(result.status, PROFILE_RESTORATION_STATUS.AUTHENTICATED);
+  assert.equal(result.dob, '1998-02-28');
+  assert.deepEqual(harness.calls.saveDOB, ['1998-02-28']);
 });
 
 test('an anonymous session without a legacy profile goes to onboarding', async () => {
@@ -192,6 +260,7 @@ test('migrates a valid legacy profile with only its profile fields', async () =>
       throw apiError('ACCOUNT_REQUIRED', { status: 403 });
     },
     legacyProfile: LEGACY_PROFILE,
+    localDOB: '1995-05-05',
     registerResult: migrated,
   });
 
@@ -205,8 +274,66 @@ test('migrates a valid legacy profile with only its profile fields', async () =>
   assert.equal(registration.displayName, LEGACY_PROFILE.displayName);
   assert.equal(registration.username, LEGACY_PROFILE.username);
   assert.equal(registration.avatarId, LEGACY_PROFILE.avatarId);
+  assert.equal(registration.dob, '1995-05-05');
   assert.equal(Object.hasOwn(registration, 'playerId'), false);
   assert.equal(Object.hasOwn(registration, 'createdAt'), false);
+});
+
+test('legacy migration carries an existing local DOB into the new account', async () => {
+  const migrated = { ...SERVER_PLAYER, dob: '1995-05-05' };
+  const harness = createHarness({
+    getHandler: () => {
+      throw apiError('ACCOUNT_REQUIRED', { status: 403 });
+    },
+    legacyProfile: LEGACY_PROFILE,
+    localDOB: '1995-05-05',
+    registerResult: migrated,
+  });
+
+  const result = await restorePlayerProfile(restoreOptions(harness));
+
+  assert.equal(result.status, PROFILE_RESTORATION_STATUS.MIGRATED);
+  assert.equal(harness.calls.register[0].dob, '1995-05-05');
+  // The registration response is public; the local DOB cache remains the copy.
+  assert.equal(result.dob, null);
+});
+
+test('a valid legacy profile without a local DOB requires DOB collection before registering', async () => {
+  for (const localDOB of [null, '', '2026-02-30', '2999-01-01']) {
+    const harness = createHarness({
+      getHandler: () => {
+        throw apiError('ACCOUNT_REQUIRED', { status: 403 });
+      },
+      legacyProfile: LEGACY_PROFILE,
+      localDOB,
+    });
+
+    const result = await restorePlayerProfile(restoreOptions(harness));
+
+    assert.equal(result.status, PROFILE_RESTORATION_STATUS.LEGACY_DOB_REQUIRED);
+    assert.equal(result.profile, null);
+    assert.equal(result.dob, null);
+    assert.equal(harness.calls.register.length, 0);
+    assert.deepEqual(harness.calls.save, []);
+  }
+});
+
+test('legacy DOB-required status is cleared once a valid DOB is cached', async () => {
+  const migrated = { ...SERVER_PLAYER, playerId: `UMO-${'C'.repeat(32)}` };
+  const harness = createHarness({
+    getHandler: () => {
+      throw apiError('ACCOUNT_REQUIRED', { status: 403 });
+    },
+    legacyProfile: LEGACY_PROFILE,
+    localDOB: '1995-05-05',
+    registerResult: migrated,
+  });
+
+  const result = await restorePlayerProfile(restoreOptions(harness));
+
+  assert.equal(result.status, PROFILE_RESTORATION_STATUS.MIGRATED);
+  assert.equal(harness.calls.register.length, 1);
+  assert.equal(harness.calls.register[0].dob, '1995-05-05');
 });
 
 test('migration replaces the old client-generated player ID', async () => {
@@ -216,6 +343,7 @@ test('migration replaces the old client-generated player ID', async () => {
       throw apiError('ACCOUNT_REQUIRED', { status: 403 });
     },
     legacyProfile: LEGACY_PROFILE,
+    localDOB: '1995-05-05',
     registerResult: migrated,
   });
 
@@ -284,6 +412,7 @@ test('concurrent restores share one migration', async () => {
   const harness = createHarness({
     getHandler: () => pendingGet,
     legacyProfile: LEGACY_PROFILE,
+    localDOB: '1995-05-05',
   });
   const options = restoreOptions(harness);
 
@@ -321,6 +450,7 @@ test('ACCOUNT_ALREADY_EXISTS is reported without a second registration', async (
       throw apiError('ACCOUNT_REQUIRED', { status: 403 });
     },
     legacyProfile: LEGACY_PROFILE,
+    localDOB: '1995-05-05',
     registerError: apiError('ACCOUNT_ALREADY_EXISTS', { status: 409 }),
   });
 
@@ -339,6 +469,7 @@ test('an unavailable legacy username falls back to onboarding without losing dat
       throw apiError('ACCOUNT_REQUIRED', { status: 403 });
     },
     legacyProfile: LEGACY_PROFILE,
+    localDOB: '1995-05-05',
     registerError: apiError('USERNAME_TAKEN', { status: 409 }),
   });
 

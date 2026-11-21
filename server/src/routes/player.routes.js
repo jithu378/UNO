@@ -13,7 +13,7 @@ import {
   validateProfileUpdateBody,
   validateUsernameBody,
 } from '../utils/playerInput.js';
-import { toPublicPlayer } from '../utils/playerResponse.js';
+import { toAccountPlayer, toPublicPlayer } from '../utils/playerResponse.js';
 
 /** Account creation is deliberately expensive to abuse. */
 export const PLAYER_CREATE_LIMIT_PER_HOUR = 5;
@@ -68,8 +68,9 @@ export function createPlayerRouter({
   async function getMeHandler(req, res) {
     const player = await service.getPlayer(req.auth.playerObjectId);
 
+    // The account owner is the only recipient allowed to see date of birth.
     res.status(200).json({
-      data: toPublicPlayer(player),
+      data: toAccountPlayer(player),
       meta: { requestId: res.locals.requestId },
     });
   }

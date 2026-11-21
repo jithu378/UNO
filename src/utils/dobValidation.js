@@ -39,6 +39,32 @@ export function validateDOB(day, month, year) {
 }
 
 /**
+ * Checks that a string is a real calendar date in `YYYY-MM-DD` form.
+ * Does not enforce a future limit, so a server-provided date is not rejected
+ * because of a different device timezone.
+ *
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+export function isDateOnlyString(value) {
+  if (typeof value !== 'string') return false;
+
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+
+  return (
+    date.getUTCFullYear() === year
+    && date.getUTCMonth() + 1 === month
+    && date.getUTCDate() === day
+  );
+}
+
+/**
  * Returns the number of days in a given month/year.
  * @param {number} month — 1-based
  * @param {number} year

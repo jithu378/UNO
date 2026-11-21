@@ -7,8 +7,9 @@ import {
   USERNAME_PATTERN,
 } from '../models/player.model.js';
 import { AppError } from '../middleware/errors.js';
+import { validateDateOfBirth } from './dob.js';
 
-const CREATE_ACCOUNT_FIELDS = new Set(['displayName', 'avatarId', 'username']);
+const CREATE_ACCOUNT_FIELDS = new Set(['displayName', 'avatarId', 'username', 'dob']);
 const PROFILE_UPDATE_FIELDS = new Set(['displayName', 'avatarId']);
 const USERNAME_FIELDS = new Set(['username']);
 
@@ -126,11 +127,24 @@ function readAvatarId(value, errors) {
 }
 
 /**
+ * Reads a required date of birth. `now` is injectable for deterministic
+ * timezone tests; production calls use the current server time.
+ */
+function readDateOfBirth(value, errors, { now } = {}) {
+  const result = validateDateOfBirth(value, now ? { now } : {});
+  if (!result.valid) {
+    errors.dob = result.error;
+    return undefined;
+  }
+  return result.value;
+}
+
+/**
  * Validates the account-creation payload. Only allowlisted fields are read, so
  * a client-supplied `playerId`, statistics, counters, or timestamps are rejected
  * rather than silently ignored.
  */
-export function validateCreateAccountBody(body) {
+export function validateCreateAccountBody(body, { now } = {}) {
   const input = asObject(body);
   rejectUnknownFields(input, CREATE_ACCOUNT_FIELDS);
 
@@ -142,6 +156,15 @@ export function validateCreateAccountBody(body) {
 
   const avatarId = readAvatarId(input.avatarId, errors);
   if (avatarId !== undefined) fields.avatarId = avatarId;
+
+  // Date of birth is required for every new account. The model keeps the field
+  // optional so legacy documents with `dob: null` remain valid.
+  if (!Object.hasOwn(input, 'dob') || input.dob === null || input.dob === undefined) {
+    errors.dob = 'Date of birth is required.';
+  } else {
+    const dob = readDateOfBirth(input.dob, errors, { now });
+    if (dob !== undefined) fields.dob = dob;
+  }
 
   if (Object.hasOwn(input, 'username') && input.username !== null && input.username !== undefined) {
     if (typeof input.username !== 'string') {

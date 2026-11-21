@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
+import { validateDateOfBirth } from '../utils/dob.js';
 
 /** Player IDs are backend-generated: `UMO-` + 32 uppercase hex characters. */
 export const PLAYER_ID_PATTERN = /^UMO-[A-F0-9]{32}$/;
@@ -73,6 +74,15 @@ function isDisplayNameLength(value) {
   return length >= MIN_DISPLAY_NAME_LENGTH && length <= MAX_DISPLAY_NAME_LENGTH;
 }
 
+/**
+ * Date of birth is optional so accounts created before DOB was account data
+ * remain valid. When present it must be a real, non-future `YYYY-MM-DD` date.
+ */
+function isDateOfBirth(value) {
+  if (value === null || value === undefined) return true;
+  return validateDateOfBirth(value).valid;
+}
+
 const playerSchema = new mongoose.Schema(
   {
     // Backend-generated and immutable. Use Player.createAccount() so a
@@ -109,6 +119,21 @@ const playerSchema = new mongoose.Schema(
       enum: {
         values: PLAYER_AVATAR_IDS,
         message: 'avatarId must match an approved UMO avatar.',
+      },
+    },
+    // Stored as a date-only string so timezones cannot shift the birthday.
+    // Registration requires it, but the schema stays optional so accounts
+    // created before this field existed remain valid and are never assigned a
+    // fabricated date.
+    dob: {
+      type: String,
+      default: null,
+      // Excluded from every query unless explicitly selected. Only the
+      // authenticated account lookup requests it.
+      select: false,
+      validate: {
+        validator: isDateOfBirth,
+        message: 'dob must be a real date in YYYY-MM-DD format and cannot be in the future.',
       },
     },
     createdAt: {
@@ -175,8 +200,8 @@ playerSchema.index(
  * Creates an unsaved account from an explicit allowlist of client fields.
  * A client-supplied playerId is ignored by design.
  */
-playerSchema.statics.createAccount = function createAccount({ displayName, avatarId, username } = {}) {
-  return new this({ displayName, avatarId, username });
+playerSchema.statics.createAccount = function createAccount({ displayName, avatarId, username, dob } = {}) {
+  return new this({ displayName, avatarId, username, dob });
 };
 
 /**

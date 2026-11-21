@@ -28,6 +28,7 @@ function createFakePlayerModel(overrides = {}) {
     createAccount: [],
     save: [],
     findById: [],
+    findByIdProjection: [],
     findOneAndUpdate: [],
     exists: [],
   };
@@ -58,8 +59,9 @@ function createFakePlayerModel(overrides = {}) {
       return player;
     },
 
-    async findById(id) {
+    async findById(id, projection) {
       calls.findById.push(id);
+      calls.findByIdProjection.push(projection);
       return model.findByIdResult;
     },
 
@@ -176,6 +178,22 @@ test('createAccount supports accounts without a username', async () => {
   });
 
   assert.equal(harness.model.calls.createAccount[0].username, undefined);
+  // No DOB is fabricated for accounts that do not supply one.
+  assert.equal(Object.hasOwn(harness.model.calls.createAccount[0], 'dob'), false);
+});
+
+test('createAccount passes a supplied date of birth to the player document', async () => {
+  const harness = createHarness();
+
+  await harness.service.createAccount({
+    session: { playerObjectId: null },
+    sessionToken: 'raw-session-token',
+    displayName: 'Alice',
+    avatarId: AVATAR_ID,
+    dob: '1998-02-28',
+  });
+
+  assert.equal(harness.model.calls.createAccount[0].dob, '1998-02-28');
 });
 
 test('createAccount rejects an already player-bound session before opening a transaction', async () => {
@@ -282,6 +300,8 @@ test('getPlayer returns the session-linked player or a session error', async () 
   harness.model.findByIdResult = fakePlayer();
 
   assert.equal(await harness.service.getPlayer('player-1'), harness.model.findByIdResult);
+  // Only the authenticated account lookup explicitly includes the sensitive field.
+  assert.deepEqual(harness.model.calls.findByIdProjection, ['+dob']);
 
   harness.model.findByIdResult = null;
   await assert.rejects(

@@ -47,8 +47,44 @@ test('new accounts receive backend-generated defaults', async () => {
   assert.equal(player.usernameChangedAt, null);
   assert.equal(player.matchesCompleted, 0);
   assert.equal(player.matchesAtChange, 0);
+  // Accounts predating server-side DOB keep a null value; no date is invented.
+  assert.equal(player.dob, null);
   assert.ok(player.createdAt instanceof Date);
   assert.ok(Number.isFinite(player.createdAt.getTime()));
+});
+
+test('date of birth is stored as a date-only string and validated', async () => {
+  const player = new Player(baseFields({ dob: '1998-02-28' }));
+  await player.validate();
+
+  assert.equal(player.dob, '1998-02-28');
+  assert.equal(player.toObject().dob, '1998-02-28');
+  assert.equal(player.dob instanceof Date, false);
+
+  await assert.rejects(
+    () => new Player(baseFields({ dob: '1998-02-30' })).validate(),
+    error => error.name === 'ValidationError' && Boolean(error.errors.dob),
+  );
+  await assert.rejects(
+    () => new Player(baseFields({ dob: '2999-01-01' })).validate(),
+    error => error.name === 'ValidationError' && Boolean(error.errors.dob),
+  );
+  await assert.rejects(
+    () => new Player(baseFields({ dob: '1899-12-31' })).validate(),
+    error => error.name === 'ValidationError' && Boolean(error.errors.dob),
+  );
+});
+
+test('date of birth is excluded from player queries by default', () => {
+  assert.equal(Player.schema.path('dob').options.select, false);
+});
+
+test('createAccount carries DOB without accepting a client-supplied identity', async () => {
+  const player = Player.createAccount({ ...baseFields(), dob: '2001-09-11' });
+  await player.validate();
+
+  assert.equal(player.dob, '2001-09-11');
+  assert.match(player.playerId, PLAYER_ID_PATTERN);
 });
 
 test('createdAt and playerId are immutable', () => {

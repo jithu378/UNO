@@ -14,7 +14,10 @@ import {
   clearCachedPlayerProfile,
   getPlayerProfile,
 } from './utils/playerProfileStorage.js';
-import { restorePlayerProfile } from './api/profileRestoration.js';
+import {
+  PROFILE_RESTORATION_STATUS,
+  restorePlayerProfile,
+} from './api/profileRestoration.js';
 import { logoutCurrentDevice } from './api/logout.js';
 
 /* ── Application screens in flow order ───────────────────── */
@@ -47,6 +50,8 @@ function getStartupErrorMessage(error) {
     case 'SESSION_REQUIRED':
     case 'SESSION_INVALID':
       return 'Your game session could not be verified. Reload the app and try again.';
+    case 'VALIDATION_ERROR':
+      return 'Your player details could not be accepted. Check your date of birth and try again.';
     default:
       return 'Your player profile could not be loaded. Please try again.';
   }
@@ -94,7 +99,9 @@ export default function App() {
     const profile = startupResult.profile;
     if (profile) setPlayerProfile(addAvatarUrl(profile));
 
-    const stored = getDOB();
+    // A server-confirmed DOB takes precedence over any local cache, which may
+    // be stale or missing on a new device.
+    const stored = startupResult.dob ?? getDOB();
     if (!stored || !isValidStoredDOB(stored)) {
       setCurrentScreen(SCREENS.DOB);
       return;
@@ -108,7 +115,29 @@ export default function App() {
   }, [openProfileCreation, startupResult, startupStatus]);
 
   /* Continue only with the server-confirmed profile from startup */
-  const handleDOBComplete = useCallback(() => {
+  const handleDOBComplete = useCallback(async () => {
+    // A valid legacy profile could not be migrated until DOB was collected.
+    // Retry now that the date is cached; registration will not run without it.
+    if (startupResult?.status === PROFILE_RESTORATION_STATUS.LEGACY_DOB_REQUIRED) {
+      let result;
+      try {
+        result = await restorePlayerProfile();
+      } catch (error) {
+        console.error('Unable to complete the legacy UMO account migration.', error);
+        throw new Error(getStartupErrorMessage(error));
+      }
+
+      setStartupResult(result);
+      if (result.profile) {
+        setPlayerProfile(addAvatarUrl(result.profile));
+        setCurrentScreen(SCREENS.HOME);
+        return;
+      }
+
+      openProfileCreation();
+      return;
+    }
+
     const profile = startupResult?.profile;
     if (profile) {
       setPlayerProfile(addAvatarUrl(profile));

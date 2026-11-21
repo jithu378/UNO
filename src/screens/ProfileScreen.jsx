@@ -9,6 +9,7 @@ import {
   validateUsername,
 } from '../utils/playerProfileStorage.js';
 import { getRegistrationErrors, registerPlayer } from '../api/players.js';
+import { getDOB, isValidStoredDOB } from '../utils/dobStorage.js';
 import './ProfileScreen.css';
 import './ProfileCreationScreen.css';
 
@@ -44,10 +45,15 @@ export default function ProfileScreen({ onComplete }) {
     setErrors({});
 
     try {
+      // The DOB screen runs first, so a valid date is normally cached here.
+      // It is sent with registration so the server account owns it; the local
+      // copy remains only a cache.
+      const storedDOB = getDOB();
       const serverProfile = await registerPlayer({
         displayName: displayNameValidation.displayName,
         username: usernameValidation.username,
         avatarId: selectedAvatarId,
+        dob: isValidStoredDOB(storedDOB) ? storedDOB : undefined,
       });
 
       const cached = saveRegisteredPlayerProfile(serverProfile);

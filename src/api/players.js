@@ -8,6 +8,7 @@
 
 import { API_ERROR_CODES, ApiError, apiClient } from './client.js';
 import { ensureSession } from './session.js';
+import { isDateOnlyString } from '../utils/dobValidation.js';
 
 const PLAYER_ID_PATTERN = /^UMO-[A-F0-9]{32}$/;
 
@@ -63,12 +64,17 @@ export function toPlayerProfile({ data, meta } = {}) {
     || data?.username === undefined
     || typeof data.username === 'string';
 
+  const hasValidDob = data?.dob === null
+    || data?.dob === undefined
+    || isDateOnlyString(data.dob);
+
   if (!data || typeof data !== 'object' || Array.isArray(data)
     || typeof data.playerId !== 'string' || !PLAYER_ID_PATTERN.test(data.playerId)
     || typeof data.displayName !== 'string'
     || typeof data.avatarId !== 'string'
     || typeof data.createdAt !== 'string'
-    || !hasValidUsername) {
+    || !hasValidUsername
+    || !hasValidDob) {
     throw new ApiError({
       code: API_ERROR_CODES.INVALID_RESPONSE,
       message: 'The server returned an unexpected player response.',
@@ -76,13 +82,19 @@ export function toPlayerProfile({ data, meta } = {}) {
     });
   }
 
-  return {
+  const profile = {
     playerId: data.playerId,
     displayName: data.displayName,
     username: data.username ?? '',
     avatarId: data.avatarId,
     createdAt: data.createdAt,
   };
+
+  // Only the authenticated account endpoint supplies DOB. It stays out of the
+  // cached public profile shape and is handled by the DOB cache separately.
+  if (typeof data.dob === 'string') profile.dob = data.dob;
+
+  return profile;
 }
 
 /**
@@ -95,18 +107,18 @@ export function registerPlayer({
   displayName,
   username,
   avatarId,
+  dob,
   client = apiClient,
   ensureSessionImpl = ensureSession,
 } = {}) {
   if (inFlightRegistration) return inFlightRegistration;
 
+  const payload = { displayName, username, avatarId };
+  if (isDateOnlyString(dob)) payload.dob = dob;
+
   const request = (async () => {
     await ensureSessionImpl();
-    const { data, meta } = await client.post('/players', {
-      displayName,
-      username,
-      avatarId,
-    });
+    const { data, meta } = await client.post('/players', payload);
     return toPlayerProfile({ data, meta });
   })().finally(() => {
     if (inFlightRegistration === request) inFlightRegistration = null;
