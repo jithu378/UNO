@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_TIMEOUT_MS } from './client.js';
-import { ensureSession, SESSION_TIMEOUT_MS } from './session.js';
+import { ensureSession, isSessionExpiredError, SESSION_TIMEOUT_MS } from './session.js';
 
 function createClientSpy(handler) {
   const calls = [];
@@ -152,6 +152,15 @@ test('bootstrap uses POST /sessions through the same-origin API client', async (
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test('expired and invalid session codes are recognized', () => {
+  assert.equal(isSessionExpiredError({ code: 'SESSION_REQUIRED' }), true);
+  assert.equal(isSessionExpiredError({ code: 'SESSION_INVALID' }), true);
+  assert.equal(isSessionExpiredError({ code: 'ACCOUNT_REQUIRED' }), false);
+  assert.equal(isSessionExpiredError({ code: 'NETWORK_ERROR' }), false);
+  assert.equal(isSessionExpiredError(null), false);
+  assert.equal(isSessionExpiredError(undefined), false);
 });
 
 test('bootstrap uses a timeout suitable for Render cold starts', async () => {

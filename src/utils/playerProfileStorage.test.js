@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  clearCachedPlayerProfile,
+  PLAYER_ACCOUNT_LINK_KEY,
   PLAYER_PROFILE_STORAGE_KEY,
+  isPlayerProfileAccountLinked,
   saveRegisteredPlayerProfile,
 } from './playerProfileStorage.js';
 
@@ -48,6 +51,8 @@ test('caches the server-generated player ID and returned profile fields', () => 
       JSON.parse(storage.values.get(PLAYER_PROFILE_STORAGE_KEY)),
       SERVER_PLAYER,
     );
+    assert.equal(storage.values.get(PLAYER_ACCOUNT_LINK_KEY), 'true');
+    assert.equal(isPlayerProfileAccountLinked(), true);
   } finally {
     storage.restore();
   }
@@ -85,6 +90,28 @@ test('an existing local profile is backed up before the registered profile is ca
       JSON.parse(storage.values.get(PLAYER_PROFILE_STORAGE_KEY)).playerId,
       SERVER_PLAYER.playerId,
     );
+  } finally {
+    storage.restore();
+  }
+});
+
+test('clearing the cached profile preserves unrelated storage', () => {
+  const storage = installStorage({
+    [PLAYER_PROFILE_STORAGE_KEY]: JSON.stringify(SERVER_PLAYER),
+    [`${PLAYER_PROFILE_STORAGE_KEY}_unreadable`]: JSON.stringify({ data: 'legacy' }),
+    [PLAYER_ACCOUNT_LINK_KEY]: 'true',
+    umo_user_dob_v1: '1999-04-12',
+    umo_unrelated_setting: 'keep-me',
+  });
+
+  try {
+    assert.equal(clearCachedPlayerProfile(), true);
+    assert.equal(storage.values.has(PLAYER_PROFILE_STORAGE_KEY), false);
+    assert.equal(storage.values.has(`${PLAYER_PROFILE_STORAGE_KEY}_unreadable`), false);
+    assert.equal(storage.values.has(PLAYER_ACCOUNT_LINK_KEY), false);
+    assert.equal(storage.values.get('umo_user_dob_v1'), '1999-04-12');
+    assert.equal(storage.values.get('umo_unrelated_setting'), 'keep-me');
+    assert.equal(isPlayerProfileAccountLinked(), false);
   } finally {
     storage.restore();
   }

@@ -31,8 +31,10 @@ function createHarness({
   registerResult,
   registerError,
   saveResult,
+  accountLinked = false,
+  clearResult = true,
 } = {}) {
-  const calls = { ensure: 0, get: [], register: [], save: [], localReads: 0 };
+  const calls = { ensure: 0, get: [], register: [], save: [], localReads: 0, clear: 0 };
 
   const client = {
     async get(...args) {
@@ -62,12 +64,21 @@ function createHarness({
     return saveResult ?? { success: true, profile };
   };
 
+  const isAccountLinked = () => accountLinked;
+
+  const clearProfile = () => {
+    calls.clear += 1;
+    return clearResult;
+  };
+
   return {
     calls,
     client,
     ensureSessionImpl,
     registerPlayerImpl,
     getLocalProfile,
+    isAccountLinked,
+    clearProfile,
     saveProfile,
   };
 }
@@ -78,6 +89,8 @@ function restoreOptions(harness) {
     ensureSessionImpl: harness.ensureSessionImpl,
     registerPlayerImpl: harness.registerPlayerImpl,
     getLocalProfile: harness.getLocalProfile,
+    isAccountLinked: harness.isAccountLinked,
+    clearProfile: harness.clearProfile,
     saveProfile: harness.saveProfile,
   };
 }
@@ -109,6 +122,61 @@ test('an anonymous session without a legacy profile goes to onboarding', async (
   assert.equal(result.status, PROFILE_RESTORATION_STATUS.ONBOARDING);
   assert.equal(result.profile, null);
   assert.equal(harness.calls.register.length, 0);
+  assert.deepEqual(harness.calls.save, []);
+});
+
+test('an account-linked cache is cleared after its session expires', async () => {
+  const harness = createHarness({
+    getHandler: () => {
+      throw apiError('ACCOUNT_REQUIRED', { status: 403 });
+    },
+    legacyProfile: SERVER_PLAYER,
+    accountLinked: true,
+  });
+
+  const result = await restorePlayerProfile(restoreOptions(harness));
+
+  assert.equal(result.status, PROFILE_RESTORATION_STATUS.ONBOARDING);
+  assert.equal(result.profile, null);
+  assert.equal(harness.calls.register.length, 0);
+  assert.equal(harness.calls.clear, 1);
+  assert.deepEqual(harness.calls.save, []);
+});
+
+test('a failed cache cleanup still returns to onboarding without registering', async () => {
+  const harness = createHarness({
+    getHandler: () => {
+      throw apiError('ACCOUNT_REQUIRED', { status: 403 });
+    },
+    legacyProfile: SERVER_PLAYER,
+    accountLinked: true,
+    clearResult: false,
+  });
+
+  const result = await restorePlayerProfile(restoreOptions(harness));
+
+  assert.equal(result.status, PROFILE_RESTORATION_STATUS.ONBOARDING);
+  assert.equal(result.profile, null);
+  assert.equal(harness.calls.register.length, 0);
+  assert.equal(harness.calls.clear, 1);
+});
+
+test('an expired session that stays invalid never registers a new account', async () => {
+  const harness = createHarness({
+    getHandler: () => {
+      throw apiError('SESSION_REQUIRED', { status: 401 });
+    },
+    legacyProfile: SERVER_PLAYER,
+    accountLinked: true,
+  });
+
+  await assert.rejects(
+    restorePlayerProfile(restoreOptions(harness)),
+    error => error.code === 'SESSION_REQUIRED',
+  );
+
+  assert.equal(harness.calls.register.length, 0);
+  assert.equal(harness.calls.clear, 0);
   assert.deepEqual(harness.calls.save, []);
 });
 

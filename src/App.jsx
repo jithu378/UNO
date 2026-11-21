@@ -10,8 +10,12 @@ import FriendsHubScreen from './screens/FriendsHubScreen.jsx';
 import LandscapeGuard from './components/ui/LandscapeGuard.jsx';
 import { getDOB, isValidStoredDOB } from './utils/dobStorage.js';
 import { getProfileAvatarUrl } from './data/profileAvatars.js';
-import { getPlayerProfile } from './utils/playerProfileStorage.js';
+import {
+  clearCachedPlayerProfile,
+  getPlayerProfile,
+} from './utils/playerProfileStorage.js';
 import { restorePlayerProfile } from './api/profileRestoration.js';
+import { logoutCurrentDevice } from './api/logout.js';
 
 /* ── Application screens in flow order ───────────────────── */
 const SCREENS = {
@@ -103,9 +107,9 @@ export default function App() {
     }
   }, [openProfileCreation, startupResult, startupStatus]);
 
-  /* Continue to profile creation unless a valid profile is already saved */
+  /* Continue only with the server-confirmed profile from startup */
   const handleDOBComplete = useCallback(() => {
-    const profile = getPlayerProfile();
+    const profile = startupResult?.profile;
     if (profile) {
       setPlayerProfile(addAvatarUrl(profile));
       setCurrentScreen(SCREENS.HOME);
@@ -113,7 +117,7 @@ export default function App() {
     }
 
     openProfileCreation();
-  }, [openProfileCreation]);
+  }, [openProfileCreation, startupResult]);
 
   const openEditProfile = useCallback(() => {
     if (!playerProfile) {
@@ -142,6 +146,33 @@ export default function App() {
     setPlayerProfile(addAvatarUrl(profile));
     setCurrentScreen(SCREENS.HOME);
   }, []);
+
+  /* Drop every authenticated view and return to the existing onboarding flow.
+     Date of birth and unrelated local preferences are intentionally preserved. */
+  const returnToOnboarding = useCallback(() => {
+    setPlayerProfile(null);
+    setStartupResult(null);
+    setStartupStatus('idle');
+    setStartupError(null);
+    setCurrentScreen(SCREENS.PROFILE);
+  }, []);
+
+  const handleLoggedOut = useCallback(() => {
+    returnToOnboarding();
+  }, [returnToOnboarding]);
+
+  const handleSessionExpired = useCallback(() => {
+    // The session is already unusable, so clear the stale profile immediately.
+    clearCachedPlayerProfile();
+
+    // Best effort: revoke the broken session so a fresh anonymous session can
+    // be created when the player starts onboarding again.
+    logoutCurrentDevice().catch(error => {
+      console.error('Unable to revoke the expired UMO session.', error);
+    });
+
+    returnToOnboarding();
+  }, [returnToOnboarding]);
 
   const openFriends = useCallback(() => {
     setCurrentScreen(SCREENS.FRIENDS);
@@ -180,6 +211,8 @@ export default function App() {
           onSave={handleProfileEditComplete}
           onProfileUpdate={handleProfileUpdated}
           onCancel={returnHome}
+          onLoggedOut={handleLoggedOut}
+          onSessionExpired={handleSessionExpired}
         />
       )}
       {currentScreen === SCREENS.HOME && (

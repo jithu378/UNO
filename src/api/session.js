@@ -14,6 +14,17 @@ import { API_ERROR_CODES, ApiError, apiClient } from './client.js';
  */
 export const SESSION_TIMEOUT_MS = 75_000;
 
+const EXPIRED_SESSION_CODES = new Set(['SESSION_REQUIRED', 'SESSION_INVALID']);
+
+/**
+ * Identifies failures that mean the browser no longer has a usable session.
+ * Callers must clear authenticated local state rather than keep showing a
+ * profile the server will not accept.
+ */
+export function isSessionExpiredError(error) {
+  return EXPIRED_SESSION_CODES.has(error?.code);
+}
+
 let inFlightSession = null;
 
 /** Allowlists the documented session representation returned by the backend. */

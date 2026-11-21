@@ -18,6 +18,8 @@ import {
   createUsernameAvailabilityController,
 } from '../utils/usernameAvailability.js';
 import { getProfileUpdateErrors, savePlayerProfileChanges } from '../api/profile.js';
+import { isSessionExpiredError } from '../api/session.js';
+import { getLogoutErrorMessage, logoutCurrentDevice } from '../api/logout.js';
 import {
   checkUsernameAvailability,
   getUsernameAvailabilityErrorMessage,
@@ -61,12 +63,23 @@ function getAvailabilityTone(status) {
   return '';
 }
 
-export default function EditProfileScreen({ profile, onSave, onCancel, onProfileUpdate }) {
+export default function EditProfileScreen({
+  profile,
+  onSave,
+  onCancel,
+  onProfileUpdate,
+  onLoggedOut,
+  onSessionExpired,
+}) {
   const [displayName, setDisplayName] = useState(profile?.displayName ?? '');
   const [selectedAvatarId, setSelectedAvatarId] = useState(profile?.avatarId ?? '');
   const [error, setError] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
+  const [isConfirmingLogout, setIsConfirmingLogout] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
+  const isLoggingOutRef = useRef(false);
   const [currentUsername, setCurrentUsername] = useState(profile?.username ?? '');
   const [isChangingUsername, setIsChangingUsername] = useState(false);
   const [newUsername, setNewUsername] = useState('');
@@ -89,6 +102,12 @@ export default function EditProfileScreen({ profile, onSave, onCancel, onProfile
     const controller = createUsernameAvailabilityController({
       checkAvailability: checkUsernameAvailability,
       onStateChange: (result) => {
+        if (result.status === USERNAME_AVAILABILITY_STATUS.ERROR
+          && isSessionExpiredError(result.error)) {
+          onSessionExpired?.();
+          return;
+        }
+
         setUsernameAvailability(
           result.status === USERNAME_AVAILABILITY_STATUS.ERROR
             ? { ...result, message: getUsernameAvailabilityErrorMessage(result.error) }
@@ -102,7 +121,7 @@ export default function EditProfileScreen({ profile, onSave, onCancel, onProfile
       controller.dispose();
       availabilityControllerRef.current = null;
     };
-  }, []);
+  }, [onSessionExpired]);
 
   function handleDisplayNameChange(event) {
     const nextDisplayName = Array.from(event.target.value)
@@ -217,6 +236,10 @@ export default function EditProfileScreen({ profile, onSave, onCancel, onProfile
       onProfileUpdate?.(updated);
     } catch (usernameUpdateError) {
       console.error('Unable to update the UMO username.', usernameUpdateError);
+      if (isSessionExpiredError(usernameUpdateError)) {
+        onSessionExpired?.();
+        return;
+      }
       const fields = getUsernameUpdateErrors(usernameUpdateError);
       const eligibility = getUsernameChangeEligibility(usernameUpdateError);
 
@@ -261,6 +284,10 @@ export default function EditProfileScreen({ profile, onSave, onCancel, onProfile
       onSave(updated);
     } catch (updateError) {
       console.error('Unable to save the UMO player profile.', updateError);
+      if (isSessionExpiredError(updateError)) {
+        onSessionExpired?.();
+        return;
+      }
       const fields = getProfileUpdateErrors(updateError);
       const field = fields.displayName ? 'displayName' : fields.avatar ? 'avatar' : 'form';
       setError({ field, message: fields[field] });
@@ -270,7 +297,43 @@ export default function EditProfileScreen({ profile, onSave, onCancel, onProfile
     }
   }
 
-  const isBusy = isSaving || isUpdatingUsername;
+  const isBusy = isSaving || isUpdatingUsername || isLoggingOut;
+
+  function handleOpenLogout() {
+    if (isBusy) return;
+    setLogoutError('');
+    setIsConfirmingLogout(true);
+  }
+
+  function handleCancelLogout() {
+    if (isLoggingOutRef.current) return;
+    setLogoutError('');
+    setIsConfirmingLogout(false);
+  }
+
+  async function handleLogout() {
+    if (isLoggingOutRef.current || isSavingRef.current || isUpdatingUsernameRef.current) return;
+
+    isLoggingOutRef.current = true;
+    setIsLoggingOut(true);
+    setLogoutError('');
+
+    try {
+      await logoutCurrentDevice();
+      onLoggedOut?.();
+    } catch (logoutRequestError) {
+      console.error('Unable to log out of the UMO session.', logoutRequestError);
+      if (isSessionExpiredError(logoutRequestError)) {
+        onSessionExpired?.();
+        return;
+      }
+      setLogoutError(getLogoutErrorMessage(logoutRequestError));
+    } finally {
+      isLoggingOutRef.current = false;
+      setIsLoggingOut(false);
+    }
+  }
+
   const displayNameErrorId = error?.field === 'displayName' ? 'edit-profile-display-name-error' : undefined;
   const selectedAvatarUrl = getProfileAvatarUrl(selectedAvatarId);
   const availabilityFeedback = getAvailabilityFeedback(usernameAvailability, currentUsername);
@@ -507,6 +570,55 @@ export default function EditProfileScreen({ profile, onSave, onCancel, onProfile
               Cancel
             </button>
           </div>
+
+          <section className="edit-profile-session" aria-labelledby="edit-profile-session-title">
+            <h2 className="edit-profile-session__title" id="edit-profile-session-title">
+              Session
+            </h2>
+
+            {isConfirmingLogout ? (
+              <div className="edit-profile-logout-confirm">
+                <p>
+                  Log out of this device? Your player account stays saved on the server,
+                  but this device will return to player setup and you will need to create
+                  a player profile again.
+                </p>
+                <div className="edit-profile-session__actions">
+                  <button
+                    type="button"
+                    className="edit-profile-logout"
+                    onClick={handleLogout}
+                    disabled={isBusy}
+                  >
+                    {isLoggingOut ? 'Logging out…' : 'Log Out'}
+                  </button>
+                  <button
+                    type="button"
+                    className="edit-profile-cancel"
+                    onClick={handleCancelLogout}
+                    disabled={isBusy}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="edit-profile-logout"
+                onClick={handleOpenLogout}
+                disabled={isBusy}
+              >
+                Log Out of This Device
+              </button>
+            )}
+
+            {logoutError && (
+              <p className="profile-error" role="alert">
+                {logoutError}
+              </p>
+            )}
+          </section>
         </form>
       </div>
     </main>

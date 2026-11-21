@@ -12,7 +12,9 @@ import { ensureSession } from './session.js';
 import { registerPlayer, toPlayerProfile } from './players.js';
 import { PROFILE_AVATARS } from '../data/profileAvatars.js';
 import {
+  clearCachedPlayerProfile,
   getPlayerProfile,
+  isPlayerProfileAccountLinked,
   saveRegisteredPlayerProfile,
   validateDisplayName,
   validateUsername,
@@ -86,6 +88,8 @@ export function restorePlayerProfile({
   ensureSessionImpl = ensureSession,
   registerPlayerImpl = registerPlayer,
   getLocalProfile = getPlayerProfile,
+  isAccountLinked = isPlayerProfileAccountLinked,
+  clearProfile = clearCachedPlayerProfile,
   saveProfile = saveRegisteredPlayerProfile,
 } = {}) {
   if (inFlightRestoration) return inFlightRestoration;
@@ -109,7 +113,20 @@ export function restorePlayerProfile({
       };
     }
 
-    const legacyFields = getLegacyRegistrationFields(getLocalProfile());
+    const localProfile = getLocalProfile();
+
+    // The cached profile belonged to a server account whose session is no
+    // longer available. It is stale data, not a legacy profile: clear it and
+    // let the player onboard explicitly. Never register a second account
+    // automatically from a cache.
+    if (isAccountLinked()) {
+      if (!clearProfile()) {
+        console.error('Unable to clear the stale UMO player profile after session expiry.');
+      }
+      return { status: PROFILE_RESTORATION_STATUS.ONBOARDING, profile: null };
+    }
+
+    const legacyFields = getLegacyRegistrationFields(localProfile);
     if (!legacyFields) {
       return { status: PROFILE_RESTORATION_STATUS.ONBOARDING, profile: null };
     }

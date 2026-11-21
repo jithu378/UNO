@@ -1,6 +1,7 @@
 import { PROFILE_AVATARS } from '../data/profileAvatars.js';
 
 export const PLAYER_PROFILE_STORAGE_KEY = 'umo_player_profile_v1';
+export const PLAYER_ACCOUNT_LINK_KEY = 'umo_player_account_linked_v1';
 export const MAX_DISPLAY_NAME_LENGTH = 20;
 export const MIN_DISPLAY_NAME_LENGTH = 2;
 export const MAX_USERNAME_LENGTH = 16;
@@ -221,6 +222,65 @@ function persistPlayerProfile(profile) {
   return { success: true, profile };
 }
 
+/**
+ * Marks the cached profile as belonging to a server account.
+ *
+ * A legacy profile (created before accounts existed) stays unmarked so startup
+ * can migrate it once. A confirmed server profile is marked so that an expired
+ * session returns the player to onboarding instead of silently registering a
+ * second account from the cache.
+ */
+function markProfileAccountLinked() {
+  try {
+    const storage = globalThis.localStorage;
+    if (!storage) return false;
+    storage.setItem(PLAYER_ACCOUNT_LINK_KEY, 'true');
+    return true;
+  } catch (error) {
+    console.error('Unable to mark the saved UMO player account.', error);
+    return false;
+  }
+}
+
+function clearProfileAccountLink() {
+  try {
+    globalThis.localStorage?.removeItem(PLAYER_ACCOUNT_LINK_KEY);
+    return true;
+  } catch (error) {
+    console.error('Unable to clear the saved UMO player account marker.', error);
+    return false;
+  }
+}
+
+export function isPlayerProfileAccountLinked() {
+  try {
+    return globalThis.localStorage?.getItem(PLAYER_ACCOUNT_LINK_KEY) === 'true';
+  } catch (error) {
+    console.error('Unable to read the saved UMO player account state.', error);
+    return false;
+  }
+}
+
+/**
+ * Removes only the profile data owned by this application.
+ *
+ * Date of birth, preferences and any other unrelated local storage entries are
+ * deliberately preserved.
+ */
+export function clearCachedPlayerProfile() {
+  try {
+    const storage = globalThis.localStorage;
+    if (!storage) return false;
+    storage.removeItem(PLAYER_PROFILE_STORAGE_KEY);
+    storage.removeItem(UNREADABLE_PROFILE_STORAGE_KEY);
+    storage.removeItem(PLAYER_ACCOUNT_LINK_KEY);
+    return true;
+  } catch (error) {
+    console.error('Unable to clear the saved UMO player profile.', error);
+    return false;
+  }
+}
+
 export function getPlayerProfile() {
   const raw = readStoredProfileRaw();
   if (!raw) return null;
@@ -278,7 +338,9 @@ export function createPlayerProfile({ displayName, username, avatarId }) {
       return { success: false, error: 'The existing profile data could not be preserved. Please free up browser storage and try again.' };
     }
 
-    return persistPlayerProfile(profile);
+    const persisted = persistPlayerProfile(profile);
+    if (persisted.success) clearProfileAccountLink();
+    return persisted;
   } catch (error) {
     console.error('Unable to create the UMO player profile.', error);
     return { success: false, error: 'Your profile could not be created on this device. Please try again.' };
@@ -310,7 +372,9 @@ export function saveRegisteredPlayerProfile({ playerId, displayName, username, a
       return { success: false, error: 'The existing profile data could not be preserved. Please free up browser storage and try again.' };
     }
 
-    return persistPlayerProfile(profile);
+    const persisted = persistPlayerProfile(profile);
+    if (persisted.success) markProfileAccountLinked();
+    return persisted;
   } catch (error) {
     console.error('Unable to save the registered UMO player profile.', error);
     return { success: false, error: 'Your profile could not be saved on this device. Check your browser storage and try again.' };
