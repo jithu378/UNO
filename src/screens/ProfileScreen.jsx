@@ -4,10 +4,11 @@ import { ProfileAvatarPicker } from '../components/profile/ProfileControls.jsx';
 import {
   MAX_DISPLAY_NAME_LENGTH,
   MAX_USERNAME_LENGTH,
-  createPlayerProfile,
+  saveRegisteredPlayerProfile,
   validateDisplayName,
   validateUsername,
 } from '../utils/playerProfileStorage.js';
+import { getRegistrationErrors, registerPlayer } from '../api/players.js';
 import './ProfileScreen.css';
 import './ProfileCreationScreen.css';
 
@@ -21,7 +22,7 @@ export default function ProfileScreen({ onComplete }) {
   const selectedAvatar = PROFILE_AVATARS.find(avatar => avatar.id === selectedAvatarId);
   const selectedAvatarUrl = getProfileAvatarUrl(selectedAvatarId);
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
 
     if (isSavingRef.current) return;
@@ -40,28 +41,30 @@ export default function ProfileScreen({ onComplete }) {
 
     isSavingRef.current = true;
     setIsSaving(true);
+    setErrors({});
 
-    let result;
     try {
-      result = createPlayerProfile({
+      const serverProfile = await registerPlayer({
         displayName: displayNameValidation.displayName,
         username: usernameValidation.username,
         avatarId: selectedAvatarId,
       });
+
+      const cached = saveRegisteredPlayerProfile(serverProfile);
+      if (!cached.success) {
+        // Registration already succeeded on the server; the cache is not an
+        // identity authority, so do not trap the player on the form.
+        console.error('Unable to cache the registered UMO player profile.', cached.error);
+      }
+
+      onComplete(cached.success ? cached.profile : serverProfile);
     } catch (error) {
-      console.error('Unable to create the UMO player profile.', error);
-      result = { success: false, error: 'Your profile could not be created on this device. Please try again.' };
+      console.error('Unable to register the UMO player profile.', error);
+      setErrors(getRegistrationErrors(error));
+    } finally {
+      isSavingRef.current = false;
+      setIsSaving(false);
     }
-
-    isSavingRef.current = false;
-    setIsSaving(false);
-
-    if (!result.success) {
-      setErrors({ form: result.error });
-      return;
-    }
-
-    onComplete(result.profile);
   }
 
   function handleDisplayNameChange(event) {

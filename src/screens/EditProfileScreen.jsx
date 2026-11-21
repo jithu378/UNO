@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getProfileAvatarUrl } from '../data/profileAvatars.js';
 import {
   ProfileAvatarPicker,
@@ -10,25 +10,118 @@ import {
   MAX_USERNAME_LENGTH,
   MIN_USERNAME_LENGTH,
   normalizeUsername,
-  savePlayerProfile,
-  validateDisplayName,
   validateUsername,
 } from '../utils/playerProfileStorage.js';
+import { validateProfileDraft } from '../utils/profileEditing.js';
+import {
+  USERNAME_AVAILABILITY_STATUS,
+  createUsernameAvailabilityController,
+} from '../utils/usernameAvailability.js';
+import { getProfileUpdateErrors, savePlayerProfileChanges } from '../api/profile.js';
+import { isSessionExpiredError } from '../api/session.js';
+import { getLogoutErrorMessage, logoutCurrentDevice } from '../api/logout.js';
+import {
+  checkUsernameAvailability,
+  getUsernameAvailabilityErrorMessage,
+  getUsernameChangeEligibility,
+  getUsernameUpdateErrors,
+  saveUsernameChange,
+} from '../api/usernames.js';
 import './ProfileScreen.css';
 import './EditProfileScreen.css';
 
-export default function EditProfileScreen({ profile, onSave, onCancel, usernameEligibility = null }) {
+function getAvailabilityFeedback(availability, currentUsername) {
+  const username = availability?.username ?? '';
+
+  switch (availability?.status) {
+    case USERNAME_AVAILABILITY_STATUS.CHECKING:
+      return `Checking @${username}…`;
+    case USERNAME_AVAILABILITY_STATUS.AVAILABLE:
+      return `@${username} is available.`;
+    case USERNAME_AVAILABILITY_STATUS.UNAVAILABLE:
+      return 'That username is already taken. Choose another one.';
+    case 'invalid':
+      return availability.message ?? 'Enter a valid username.';
+    case USERNAME_AVAILABILITY_STATUS.ERROR:
+      return availability.message ?? 'Availability could not be checked. Please try again.';
+    case 'current':
+      return 'This is already your username.';
+    default:
+      return currentUsername
+        ? 'Enter a new username to check availability.'
+        : 'Enter a username to check availability.';
+  }
+}
+
+function getAvailabilityTone(status) {
+  if (status === USERNAME_AVAILABILITY_STATUS.AVAILABLE) return 'success';
+  if (status === USERNAME_AVAILABILITY_STATUS.UNAVAILABLE
+    || status === USERNAME_AVAILABILITY_STATUS.ERROR
+    || status === 'invalid') {
+    return 'error';
+  }
+  return '';
+}
+
+export default function EditProfileScreen({
+  profile,
+  onSave,
+  onCancel,
+  onProfileUpdate,
+  onLoggedOut,
+  onSessionExpired,
+}) {
   const [displayName, setDisplayName] = useState(profile?.displayName ?? '');
   const [selectedAvatarId, setSelectedAvatarId] = useState(profile?.avatarId ?? '');
   const [error, setError] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
+  const [isConfirmingLogout, setIsConfirmingLogout] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
+  const isLoggingOutRef = useRef(false);
+  const [currentUsername, setCurrentUsername] = useState(profile?.username ?? '');
   const [isChangingUsername, setIsChangingUsername] = useState(false);
   const [newUsername, setNewUsername] = useState('');
   const [usernameError, setUsernameError] = useState('');
-  const [usernameFeedback, setUsernameFeedback] = useState(
-    'Username availability cannot be checked until the account system is connected.'
-  );
+  const [usernameFormError, setUsernameFormError] = useState('');
+  const [usernameFeedback, setUsernameFeedback] = useState('');
+  const [usernameAvailability, setUsernameAvailability] = useState({
+    status: USERNAME_AVAILABILITY_STATUS.IDLE,
+  });
+  const [usernameEligibility, setUsernameEligibility] = useState(null);
+  const [isUpdatingUsername, setIsUpdatingUsername] = useState(false);
+  const isUpdatingUsernameRef = useRef(false);
+  const availabilityControllerRef = useRef(null);
+
+  useEffect(() => {
+    setCurrentUsername(profile?.username ?? '');
+  }, [profile?.username]);
+
+  useEffect(() => {
+    const controller = createUsernameAvailabilityController({
+      checkAvailability: checkUsernameAvailability,
+      onStateChange: (result) => {
+        if (result.status === USERNAME_AVAILABILITY_STATUS.ERROR
+          && isSessionExpiredError(result.error)) {
+          onSessionExpired?.();
+          return;
+        }
+
+        setUsernameAvailability(
+          result.status === USERNAME_AVAILABILITY_STATUS.ERROR
+            ? { ...result, message: getUsernameAvailabilityErrorMessage(result.error) }
+            : result,
+        );
+      },
+    });
+
+    availabilityControllerRef.current = controller;
+    return () => {
+      controller.dispose();
+      availabilityControllerRef.current = null;
+    };
+  }, [onSessionExpired]);
 
   function handleDisplayNameChange(event) {
     const nextDisplayName = Array.from(event.target.value)
@@ -44,95 +137,220 @@ export default function EditProfileScreen({ profile, onSave, onCancel, usernameE
   }
 
   function handleOpenUsernameChange() {
+    availabilityControllerRef.current?.cancel();
     setNewUsername('');
     setUsernameError('');
-    setUsernameFeedback('Username availability cannot be checked until the account system is connected.');
+    setUsernameFormError('');
+    setUsernameFeedback('');
+    setUsernameEligibility(null);
+    setUsernameAvailability({ status: USERNAME_AVAILABILITY_STATUS.IDLE });
     setIsChangingUsername(true);
   }
 
   function handleUsernameChange(event) {
-    setNewUsername(normalizeUsername(event.target.value).slice(0, MAX_USERNAME_LENGTH));
+    const nextUsername = normalizeUsername(event.target.value).slice(0, MAX_USERNAME_LENGTH);
+    setNewUsername(nextUsername);
     setUsernameError('');
-    setUsernameFeedback('Username availability cannot be checked until the account system is connected.');
+    setUsernameFormError('');
+    setUsernameFeedback('');
+    setUsernameEligibility(null);
+
+    const controller = availabilityControllerRef.current;
+
+    if (!nextUsername) {
+      controller?.cancel();
+      setUsernameAvailability({ status: USERNAME_AVAILABILITY_STATUS.IDLE });
+      return;
+    }
+
+    const validation = validateUsername(nextUsername);
+    if (!validation.valid) {
+      controller?.cancel();
+      setUsernameAvailability({ status: 'invalid', message: validation.error });
+      return;
+    }
+
+    if (nextUsername === normalizeUsername(currentUsername)) {
+      controller?.cancel();
+      setUsernameAvailability({ status: 'current' });
+      return;
+    }
+
+    controller?.schedule(nextUsername);
   }
 
-  function handleUsernameConfirm() {
+  function handleUsernameCancel() {
+    availabilityControllerRef.current?.cancel();
+    setNewUsername('');
+    setUsernameError('');
+    setUsernameFormError('');
+    setUsernameFeedback('');
+    setUsernameEligibility(null);
+    setUsernameAvailability({ status: USERNAME_AVAILABILITY_STATUS.IDLE });
+    setIsChangingUsername(false);
+  }
+
+  async function handleUsernameConfirm() {
+    if (isUpdatingUsernameRef.current || isSavingRef.current) return;
+
     const validation = validateUsername(newUsername);
     if (!validation.valid) {
       setUsernameError(validation.error);
       return;
     }
 
-    if (validation.username === normalizeUsername(profile?.username ?? '')) {
+    if (validation.username === normalizeUsername(currentUsername)) {
       setUsernameError('Enter a username different from your current username.');
       return;
     }
 
-    setNewUsername(validation.username);
+    if (usernameAvailability.status === USERNAME_AVAILABILITY_STATUS.UNAVAILABLE) {
+      setUsernameError('That username is already taken. Choose another one.');
+      return;
+    }
+
+    const wasChangingUsername = Boolean(normalizeUsername(currentUsername));
+
+    isUpdatingUsernameRef.current = true;
+    setIsUpdatingUsername(true);
+    availabilityControllerRef.current?.cancel();
     setUsernameError('');
-    setUsernameFeedback('No change was made. Username changes require the account system.');
+    setUsernameFormError('');
+    setUsernameFeedback('');
+    setUsernameEligibility(null);
+
+    try {
+      const updated = await saveUsernameChange({
+        username: validation.username,
+        currentUsername,
+      });
+
+      setCurrentUsername(updated.username);
+      setNewUsername('');
+      setUsernameAvailability({ status: USERNAME_AVAILABILITY_STATUS.IDLE });
+      setUsernameFeedback(
+        wasChangingUsername
+          ? 'Your username has been updated.'
+          : 'Your username has been registered.',
+      );
+      onProfileUpdate?.(updated);
+    } catch (usernameUpdateError) {
+      console.error('Unable to update the UMO username.', usernameUpdateError);
+      if (isSessionExpiredError(usernameUpdateError)) {
+        onSessionExpired?.();
+        return;
+      }
+      const fields = getUsernameUpdateErrors(usernameUpdateError);
+      const eligibility = getUsernameChangeEligibility(usernameUpdateError);
+
+      setUsernameError(fields.username ?? '');
+      setUsernameFormError(fields.form ?? '');
+      setUsernameEligibility(eligibility);
+
+      if (usernameUpdateError?.code === 'USERNAME_TAKEN') {
+        setUsernameAvailability({
+          status: USERNAME_AVAILABILITY_STATUS.UNAVAILABLE,
+          username: validation.username,
+        });
+      }
+    } finally {
+      isUpdatingUsernameRef.current = false;
+      setIsUpdatingUsername(false);
+    }
   }
 
-  function handleUsernameCancel() {
-    setNewUsername('');
-    setUsernameError('');
-    setUsernameFeedback('Username availability cannot be checked until the account system is connected.');
-    setIsChangingUsername(false);
-  }
-
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
 
-    if (isSavingRef.current) return;
+    if (isSavingRef.current || isUpdatingUsernameRef.current) return;
 
-    const validation = validateDisplayName(displayName);
+    const validation = validateProfileDraft({
+      displayName,
+      avatarId: selectedAvatarId,
+    });
+
     if (!validation.valid) {
-      setError({ field: 'displayName', message: validation.error });
-      return;
-    }
-
-    if (!getProfileAvatarUrl(selectedAvatarId)) {
-      setError({ field: 'avatar', message: 'Choose an avatar to continue.' });
-      return;
-    }
-
-    if (!profile?.playerId || typeof profile?.username !== 'string') {
-      setError({ field: 'form', message: 'Your saved profile could not be loaded. Return home and try again.' });
+      const field = validation.errors.displayName ? 'displayName' : 'avatar';
+      setError({ field, message: validation.errors[field] });
       return;
     }
 
     isSavingRef.current = true;
     setIsSaving(true);
+    setError(null);
 
-    let result;
     try {
-      result = savePlayerProfile({
-        displayName: validation.displayName,
-        avatarId: selectedAvatarId,
-      });
-    } catch (saveError) {
-      console.error('Unable to save the UMO player profile.', saveError);
-      result = { success: false, error: 'Your profile could not be saved on this device. Please try again.' };
+      const updated = await savePlayerProfileChanges(validation.values);
+      onSave(updated);
+    } catch (updateError) {
+      console.error('Unable to save the UMO player profile.', updateError);
+      if (isSessionExpiredError(updateError)) {
+        onSessionExpired?.();
+        return;
+      }
+      const fields = getProfileUpdateErrors(updateError);
+      const field = fields.displayName ? 'displayName' : fields.avatar ? 'avatar' : 'form';
+      setError({ field, message: fields[field] });
+    } finally {
+      isSavingRef.current = false;
+      setIsSaving(false);
     }
+  }
 
-    isSavingRef.current = false;
-    setIsSaving(false);
+  const isBusy = isSaving || isUpdatingUsername || isLoggingOut;
 
-    if (!result.success) {
-      setError({ field: 'form', message: result.error });
-      return;
+  function handleOpenLogout() {
+    if (isBusy) return;
+    setLogoutError('');
+    setIsConfirmingLogout(true);
+  }
+
+  function handleCancelLogout() {
+    if (isLoggingOutRef.current) return;
+    setLogoutError('');
+    setIsConfirmingLogout(false);
+  }
+
+  async function handleLogout() {
+    if (isLoggingOutRef.current || isSavingRef.current || isUpdatingUsernameRef.current) return;
+
+    isLoggingOutRef.current = true;
+    setIsLoggingOut(true);
+    setLogoutError('');
+
+    try {
+      await logoutCurrentDevice();
+      onLoggedOut?.();
+    } catch (logoutRequestError) {
+      console.error('Unable to log out of the UMO session.', logoutRequestError);
+      if (isSessionExpiredError(logoutRequestError)) {
+        onSessionExpired?.();
+        return;
+      }
+      setLogoutError(getLogoutErrorMessage(logoutRequestError));
+    } finally {
+      isLoggingOutRef.current = false;
+      setIsLoggingOut(false);
     }
-
-    onSave(result.profile);
   }
 
   const displayNameErrorId = error?.field === 'displayName' ? 'edit-profile-display-name-error' : undefined;
   const selectedAvatarUrl = getProfileAvatarUrl(selectedAvatarId);
+  const availabilityFeedback = getAvailabilityFeedback(usernameAvailability, currentUsername);
+  const availabilityTone = getAvailabilityTone(usernameAvailability.status);
+  const hasAvailabilityError = usernameAvailability.status === 'invalid'
+    || usernameAvailability.status === USERNAME_AVAILABILITY_STATUS.UNAVAILABLE;
+  const hasUsername = Boolean(normalizeUsername(currentUsername));
 
   return (
     <main className="profile-screen edit-profile-screen" aria-labelledby="edit-profile-title">
       <div className="profile-screen__lighting" aria-hidden="true" />
-      <button type="button" className="edit-profile-back" onClick={onCancel}>
+      <button
+        type="button"
+        className="edit-profile-back"
+        onClick={onCancel}
+        disabled={isBusy}
+      >
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <path d="m14.5 5-7 7 7 7M8 12h12" />
         </svg>
@@ -162,7 +380,12 @@ export default function EditProfileScreen({ profile, onSave, onCancel, usernameE
           </div>
         </header>
 
-        <form className="profile-form edit-profile-form" onSubmit={handleSubmit} noValidate>
+        <form
+          className="profile-form edit-profile-form"
+          onSubmit={handleSubmit}
+          noValidate
+          aria-busy={isBusy}
+        >
           <ProfileAvatarPicker
             selectedAvatarId={selectedAvatarId}
             onSelect={handleAvatarSelect}
@@ -203,7 +426,7 @@ export default function EditProfileScreen({ profile, onSave, onCancel, usernameE
                 autoComplete="off"
                 autoCapitalize="none"
                 spellCheck="false"
-                value={profile?.username ? `@${profile.username}` : 'Not set'}
+                value={hasUsername ? `@${currentUsername}` : 'Not set'}
                 readOnly
                 aria-readonly="true"
               />
@@ -213,8 +436,9 @@ export default function EditProfileScreen({ profile, onSave, onCancel, usernameE
                 onClick={handleOpenUsernameChange}
                 aria-expanded={isChangingUsername}
                 aria-controls="username-change-panel"
+                disabled={isBusy}
               >
-                CHANGE USERNAME
+                {hasUsername ? 'CHANGE USERNAME' : 'SET USERNAME'}
               </button>
             </div>
           </div>
@@ -226,25 +450,31 @@ export default function EditProfileScreen({ profile, onSave, onCancel, usernameE
               aria-labelledby="username-change-title"
             >
               <div className="username-change-panel__heading">
-                <h2 id="username-change-title">Change username</h2>
-                <p>Current username: <strong>{profile?.username ? `@${profile.username}` : 'Not set'}</strong></p>
+                <h2 id="username-change-title">
+                  {hasUsername ? 'Change username' : 'Register username'}
+                </h2>
+                {hasUsername ? (
+                  <p>Current username: <strong>@{currentUsername}</strong></p>
+                ) : (
+                  <p>Choose a username for your player account.</p>
+                )}
               </div>
 
               <div className="profile-field">
                 <label className="profile-field__label" htmlFor="new-username">
-                  New username
+                  {hasUsername ? 'New username' : 'Username'}
                 </label>
-                <div className={`username-change-input${usernameError ? ' username-change-input--invalid' : ''}`}>
+                <div className={`username-change-input${usernameError || hasAvailabilityError ? ' username-change-input--invalid' : ''}`}>
                   <span aria-hidden="true">@</span>
                   <input
-                    className={`profile-field__input${usernameError ? ' profile-field__input--invalid' : ''}`}
+                    className={`profile-field__input${usernameError || hasAvailabilityError ? ' profile-field__input--invalid' : ''}`}
                     id="new-username"
                     type="text"
                     name="newUsername"
                     autoComplete="off"
                     autoCapitalize="none"
                     spellCheck="false"
-                    placeholder="Enter a new username"
+                    placeholder={hasUsername ? 'Enter a new username' : 'Choose a username'}
                     value={newUsername}
                     onChange={handleUsernameChange}
                     onKeyDown={event => {
@@ -256,8 +486,9 @@ export default function EditProfileScreen({ profile, onSave, onCancel, usernameE
                     minLength={MIN_USERNAME_LENGTH}
                     maxLength={MAX_USERNAME_LENGTH}
                     pattern="[A-Za-z0-9_]{3,16}"
-                    aria-invalid={Boolean(usernameError)}
-                    aria-describedby={`username-change-help username-change-feedback${usernameError ? ' username-change-error' : ''}`}
+                    aria-invalid={Boolean(usernameError || hasAvailabilityError)}
+                    aria-describedby={`username-change-help username-change-feedback${usernameError ? ' username-change-error' : ''}${usernameFormError ? ' username-change-form-error' : ''}`}
+                    disabled={isBusy}
                     required
                   />
                 </div>
@@ -269,18 +500,46 @@ export default function EditProfileScreen({ profile, onSave, onCancel, usernameE
                     {usernameError}
                   </p>
                 )}
-                <p className="username-change-feedback" id="username-change-feedback" aria-live="polite">
-                  {usernameFeedback}
+                <p
+                  className={`username-change-feedback${availabilityTone ? ` username-change-feedback--${availabilityTone}` : ''}`}
+                  id="username-change-feedback"
+                  aria-live="polite"
+                >
+                  {availabilityFeedback}
                 </p>
               </div>
 
-              <UsernameChangeEligibility eligibility={usernameEligibility} />
+              {hasUsername && <UsernameChangeEligibility eligibility={usernameEligibility} />}
+
+              {usernameFormError && (
+                <p className="profile-error" id="username-change-form-error" role="alert">
+                  {usernameFormError}
+                </p>
+              )}
+
+              {usernameFeedback && (
+                <p className="username-change-success" aria-live="polite">
+                  {usernameFeedback}
+                </p>
+              )}
 
               <div className="username-change-actions">
-                <button type="button" className="profile-continue" onClick={handleUsernameConfirm}>
-                  Confirm Change
+                <button
+                  type="button"
+                  className="profile-continue"
+                  onClick={handleUsernameConfirm}
+                  disabled={isBusy}
+                >
+                  {isUpdatingUsername
+                    ? 'Saving…'
+                    : hasUsername ? 'Confirm Change' : 'Set Username'}
                 </button>
-                <button type="button" className="edit-profile-cancel" onClick={handleUsernameCancel}>
+                <button
+                  type="button"
+                  className="edit-profile-cancel"
+                  onClick={handleUsernameCancel}
+                  disabled={isBusy}
+                >
                   Cancel
                 </button>
               </div>
@@ -299,13 +558,67 @@ export default function EditProfileScreen({ profile, onSave, onCancel, usernameE
           )}
 
           <div className="edit-profile-actions">
-            <button type="submit" className="profile-continue" disabled={isSaving}>
+            <button type="submit" className="profile-continue" disabled={isBusy}>
               {isSaving ? 'Saving…' : 'Save Changes'}
             </button>
-            <button type="button" className="edit-profile-cancel" onClick={onCancel}>
+            <button
+              type="button"
+              className="edit-profile-cancel"
+              onClick={onCancel}
+              disabled={isBusy}
+            >
               Cancel
             </button>
           </div>
+
+          <section className="edit-profile-session" aria-labelledby="edit-profile-session-title">
+            <h2 className="edit-profile-session__title" id="edit-profile-session-title">
+              Session
+            </h2>
+
+            {isConfirmingLogout ? (
+              <div className="edit-profile-logout-confirm">
+                <p>
+                  Log out of this device? Your player account stays saved on the server,
+                  but this device will return to player setup and you will need to create
+                  a player profile again.
+                </p>
+                <div className="edit-profile-session__actions">
+                  <button
+                    type="button"
+                    className="edit-profile-logout"
+                    onClick={handleLogout}
+                    disabled={isBusy}
+                  >
+                    {isLoggingOut ? 'Logging out…' : 'Log Out'}
+                  </button>
+                  <button
+                    type="button"
+                    className="edit-profile-cancel"
+                    onClick={handleCancelLogout}
+                    disabled={isBusy}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="edit-profile-logout"
+                onClick={handleOpenLogout}
+                disabled={isBusy}
+              >
+                Log Out of This Device
+              </button>
+            )}
+
+            {logoutError && (
+              <p className="profile-error" role="alert">
+                {logoutError}
+              </p>
+            )}
+          </section>
         </form>
       </div>
     </main>

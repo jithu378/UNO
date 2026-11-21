@@ -1,52 +1,66 @@
 import { useId } from 'react';
 import './UsernameChangeEligibility.css';
 
-const REQUIRED_COMPLETED_MATCHES = 10;
-
-function getEligibilityLabel(status) {
-  if (status === 'first-change-available') return 'First change available';
-  if (status === 'both-requirements-satisfied') return 'Both requirements satisfied';
+function getEligibilityLabel(eligibility) {
+  if (!eligibility) return 'Checked when you submit';
+  if (eligibility.reason === 'cooldown') return 'Cooldown in effect';
+  if (eligibility.reason === 'matches') return 'More matches required';
   return 'Change unavailable';
+}
+
+function formatEligibleAt(value) {
+  if (typeof value !== 'string') return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
 export default function UsernameChangeEligibility({ eligibility = null }) {
   const titleId = useId();
-  const status = eligibility?.status;
-  const completedMatches = Number.isInteger(eligibility?.completedMatches)
-    && eligibility.completedMatches >= 0
-    ? eligibility.completedMatches
+  const daysRemaining = Number.isInteger(eligibility?.daysRemaining)
+    && eligibility.daysRemaining >= 0
+    ? eligibility.daysRemaining
     : null;
-  const cooldownRemaining = typeof eligibility?.cooldownRemaining === 'string'
-    ? eligibility.cooldownRemaining.trim()
-    : '';
+  const matchesRemaining = Number.isInteger(eligibility?.matchesRemaining)
+    && eligibility.matchesRemaining >= 0
+    ? eligibility.matchesRemaining
+    : null;
+  const matchesSinceChange = Number.isInteger(eligibility?.matchesSinceChange)
+    && eligibility.matchesSinceChange >= 0
+    ? eligibility.matchesSinceChange
+    : null;
+  const eligibleAt = formatEligibleAt(eligibility?.eligibleAt);
 
   return (
     <section className="username-change-eligibility" aria-labelledby={titleId}>
       <h3 id={titleId}>Change eligibility</h3>
       <div className="username-change-eligibility__status" aria-live="polite">
-        <p className="username-change-eligibility__label">{getEligibilityLabel(status)}</p>
+        <p className="username-change-eligibility__label">{getEligibilityLabel(eligibility)}</p>
         {eligibility ? (
           <div className="username-change-eligibility__details">
-            {cooldownRemaining && <p>Cooldown remaining: {cooldownRemaining}</p>}
-            {completedMatches !== null && (
-              <p>Completed matches: {completedMatches}/{REQUIRED_COMPLETED_MATCHES}</p>
+            {daysRemaining !== null && (
+              <p>Cooldown remaining: {daysRemaining} {daysRemaining === 1 ? 'day' : 'days'}</p>
             )}
+            {eligibleAt && <p>Eligible on: {eligibleAt}</p>}
+            {matchesRemaining !== null && <p>Matches remaining: {matchesRemaining}</p>}
+            {matchesSinceChange !== null && (
+              <p>Matches since your last change: {matchesSinceChange}</p>
+            )}
+            {daysRemaining === null && !eligibleAt && matchesRemaining === null
+              && matchesSinceChange === null && (
+                <p>The server did not provide further details.</p>
+              )}
           </div>
         ) : (
-          <p>Username changes will become available when the account system is connected.</p>
+          <p>The UMO server checks eligibility when you confirm your new username.</p>
         )}
       </div>
 
       <h4 className="username-change-eligibility__policy-title">Username change policy</h4>
-      <ul className="username-change-eligibility__policy">
-        <li><strong>Initial username:</strong> Free.</li>
-        <li><strong>First username change:</strong> Free once after registration.</li>
-        <li>
-          <strong>Subsequent changes:</strong> Wait 30 days after the previous successful change
-          and complete at least 10 matches. Both requirements must be met.
-        </li>
-        <li><strong>Previous username:</strong> Released immediately after a successful change.</li>
-      </ul>
+      <p className="username-change-eligibility__note">
+        Eligibility is enforced by the UMO server. Any cooldown or match requirement shown
+        here is returned directly by the server for your account.
+      </p>
     </section>
   );
 }

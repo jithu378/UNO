@@ -10,7 +10,12 @@ import FriendsHubScreen from './screens/FriendsHubScreen.jsx';
 import LandscapeGuard from './components/ui/LandscapeGuard.jsx';
 import { getDOB, isValidStoredDOB } from './utils/dobStorage.js';
 import { getProfileAvatarUrl } from './data/profileAvatars.js';
-import { getPlayerProfile } from './utils/playerProfileStorage.js';
+import {
+  clearCachedPlayerProfile,
+  getPlayerProfile,
+} from './utils/playerProfileStorage.js';
+import { restorePlayerProfile } from './api/profileRestoration.js';
+import { logoutCurrentDevice } from './api/logout.js';
 
 /* ── Application screens in flow order ───────────────────── */
 const SCREENS = {
@@ -31,39 +36,80 @@ function addAvatarUrl(profile) {
   };
 }
 
+function getStartupErrorMessage(error) {
+  switch (error?.code) {
+    case 'REQUEST_TIMEOUT':
+      return 'The server took too long to respond. Please check your connection and try again.';
+    case 'NETWORK_ERROR':
+      return 'The UMO server could not be reached. Check your connection and try again.';
+    case 'ACCOUNT_ALREADY_EXISTS':
+      return 'This browser session is already linked to a player account. Try again to load it.';
+    case 'SESSION_REQUIRED':
+    case 'SESSION_INVALID':
+      return 'Your game session could not be verified. Reload the app and try again.';
+    default:
+      return 'Your player profile could not be loaded. Please try again.';
+  }
+}
+
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState(SCREENS.SPLASH);
   const [playerProfile, setPlayerProfile] = useState(null);
+  const [startupStatus, setStartupStatus] = useState('idle');
+  const [startupError, setStartupError] = useState(null);
+  const [startupResult, setStartupResult] = useState(null);
+
+  /* Establish the session, then restore the server player while loading */
+  const startStartup = useCallback(() => {
+    setStartupStatus('loading');
+    setStartupError(null);
+    setStartupResult(null);
+
+    restorePlayerProfile()
+      .then((result) => {
+        setStartupResult(result);
+        setStartupStatus('ready');
+      })
+      .catch((error) => {
+        console.error('Unable to restore the UMO player profile.', error);
+        setStartupStatus('error');
+        setStartupError(error);
+      });
+  }, []);
 
   /* Navigate after splash completes */
   const handleSplashComplete = useCallback(() => {
+    startStartup();
     setCurrentScreen(SCREENS.LOADING);
-  }, []);
+  }, [startStartup]);
 
   const openProfileCreation = useCallback(() => {
     setCurrentScreen(SCREENS.PROFILE);
   }, []);
 
-  /* Navigate after loading completes — require valid DOB and player profile */
+  /* Continue only after the server confirmed the account or onboarding applies */
   const handleLoadingComplete = useCallback(() => {
+    if (startupStatus !== 'ready' || !startupResult) return;
+
+    const profile = startupResult.profile;
+    if (profile) setPlayerProfile(addAvatarUrl(profile));
+
     const stored = getDOB();
-    const profile = getPlayerProfile();
     if (!stored || !isValidStoredDOB(stored)) {
       setCurrentScreen(SCREENS.DOB);
       return;
     }
 
     if (profile) {
-      setPlayerProfile(addAvatarUrl(profile));
       setCurrentScreen(SCREENS.HOME);
     } else {
       openProfileCreation();
     }
-  }, [openProfileCreation]);
+  }, [openProfileCreation, startupResult, startupStatus]);
 
-  /* Continue to profile creation unless a valid profile is already saved */
+  /* Continue only with the server-confirmed profile from startup */
   const handleDOBComplete = useCallback(() => {
-    const profile = getPlayerProfile();
+    const profile = startupResult?.profile;
     if (profile) {
       setPlayerProfile(addAvatarUrl(profile));
       setCurrentScreen(SCREENS.HOME);
@@ -71,18 +117,25 @@ export default function App() {
     }
 
     openProfileCreation();
-  }, [openProfileCreation]);
+  }, [openProfileCreation, startupResult]);
 
   const openEditProfile = useCallback(() => {
-    const profile = getPlayerProfile();
-    if (!profile) {
-      openProfileCreation();
-      return;
+    if (!playerProfile) {
+      const profile = getPlayerProfile();
+      if (!profile) {
+        openProfileCreation();
+        return;
+      }
+
+      setPlayerProfile(addAvatarUrl(profile));
     }
 
-    setPlayerProfile(addAvatarUrl(profile));
     setCurrentScreen(SCREENS.EDIT_PROFILE);
-  }, [openProfileCreation]);
+  }, [openProfileCreation, playerProfile]);
+
+  const handleProfileUpdated = useCallback((profile) => {
+    setPlayerProfile(addAvatarUrl(profile));
+  }, []);
 
   const handleProfileEditComplete = useCallback((profile) => {
     setPlayerProfile(addAvatarUrl(profile));
@@ -93,6 +146,33 @@ export default function App() {
     setPlayerProfile(addAvatarUrl(profile));
     setCurrentScreen(SCREENS.HOME);
   }, []);
+
+  /* Drop every authenticated view and return to the existing onboarding flow.
+     Date of birth and unrelated local preferences are intentionally preserved. */
+  const returnToOnboarding = useCallback(() => {
+    setPlayerProfile(null);
+    setStartupResult(null);
+    setStartupStatus('idle');
+    setStartupError(null);
+    setCurrentScreen(SCREENS.PROFILE);
+  }, []);
+
+  const handleLoggedOut = useCallback(() => {
+    returnToOnboarding();
+  }, [returnToOnboarding]);
+
+  const handleSessionExpired = useCallback(() => {
+    // The session is already unusable, so clear the stale profile immediately.
+    clearCachedPlayerProfile();
+
+    // Best effort: revoke the broken session so a fresh anonymous session can
+    // be created when the player starts onboarding again.
+    logoutCurrentDevice().catch(error => {
+      console.error('Unable to revoke the expired UMO session.', error);
+    });
+
+    returnToOnboarding();
+  }, [returnToOnboarding]);
 
   const openFriends = useCallback(() => {
     setCurrentScreen(SCREENS.FRIENDS);
@@ -112,7 +192,12 @@ export default function App() {
         <SplashScreen onComplete={handleSplashComplete} />
       )}
       {currentScreen === SCREENS.LOADING && (
-        <LoadingScreen onComplete={handleLoadingComplete} />
+        <LoadingScreen
+          onComplete={handleLoadingComplete}
+          isReady={startupStatus === 'ready'}
+          error={startupStatus === 'error' ? getStartupErrorMessage(startupError) : null}
+          onRetry={startStartup}
+        />
       )}
       {currentScreen === SCREENS.DOB && (
         <DOBScreen onComplete={handleDOBComplete} />
@@ -124,7 +209,10 @@ export default function App() {
         <EditProfileScreen
           profile={playerProfile}
           onSave={handleProfileEditComplete}
+          onProfileUpdate={handleProfileUpdated}
           onCancel={returnHome}
+          onLoggedOut={handleLoggedOut}
+          onSessionExpired={handleSessionExpired}
         />
       )}
       {currentScreen === SCREENS.HOME && (

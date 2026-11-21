@@ -21,10 +21,11 @@ const LOADING_MESSAGES = [
  * - Smoothly transitioning loading messages
  * - Layered CSS gradients and ambient lighting
  */
-export default function LoadingScreen({ onComplete }) {
+export default function LoadingScreen({ onComplete, isReady = true, error = null, onRetry }) {
   const [phase, setPhase] = useState('entering'); // entering | active | exiting
   const [messageIndex, setMessageIndex] = useState(0);
   const [progress, setProgress] = useState(0);
+  const [animationFinished, setAnimationFinished] = useState(false);
   const timersRef = useRef([]);
 
   const addTimer = useCallback((fn, ms) => {
@@ -55,15 +56,11 @@ export default function LoadingScreen({ onComplete }) {
     }, 180);
     timersRef.current.push(progressInterval);
 
-    // Complete loading at ~3.2s total
+    // Complete the animation at ~3.2s, then wait for the session bootstrap.
     addTimer(() => {
       clearInterval(progressInterval);
       setProgress(100);
-
-      addTimer(() => {
-        setPhase('exiting');
-        addTimer(() => onComplete(), 500);
-      }, 350);
+      setAnimationFinished(true);
     }, 3200);
 
     const activeTimers = timersRef.current;
@@ -73,7 +70,22 @@ export default function LoadingScreen({ onComplete }) {
         clearInterval(id);
       });
     };
-  }, [onComplete, addTimer]);
+  }, [addTimer]);
+
+  useEffect(() => {
+    if (!animationFinished || !isReady || error) return undefined;
+
+    let completeTimer;
+    const exitTimer = setTimeout(() => {
+      setPhase('exiting');
+      completeTimer = setTimeout(() => onComplete(), 500);
+    }, 350);
+
+    return () => {
+      clearTimeout(exitTimer);
+      if (completeTimer !== undefined) clearTimeout(completeTimer);
+    };
+  }, [animationFinished, isReady, error, onComplete]);
 
   return (
     <div className={`loading-screen loading-screen--${phase}`} aria-label="Loading UMO">
@@ -103,13 +115,26 @@ export default function LoadingScreen({ onComplete }) {
           <UMOShuffleCards />
         </div>
 
-        {/* Footer with polished progress bar and smooth loading messages */}
+        {/* Footer with progress, or a retryable session error */}
         <div className="loading-footer">
-          <LoadingMessage
-            message={LOADING_MESSAGES[messageIndex]}
-            key={messageIndex}
-          />
-          <LoadingBar progress={progress} />
+          {error ? (
+            <div className="loading-error" role="alert">
+              <p className="loading-error__message">{error}</p>
+              {onRetry && (
+                <button type="button" className="loading-error__retry" onClick={onRetry}>
+                  TRY AGAIN
+                </button>
+              )}
+            </div>
+          ) : (
+            <>
+              <LoadingMessage
+                message={LOADING_MESSAGES[messageIndex]}
+                key={messageIndex}
+              />
+              <LoadingBar progress={progress} />
+            </>
+          )}
         </div>
       </div>
     </div>
