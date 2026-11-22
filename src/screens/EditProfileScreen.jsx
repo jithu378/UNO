@@ -69,7 +69,6 @@ function getAvailabilityTone(status) {
 
 export default function EditProfileScreen({
   profile,
-  initialAction = null,
   onSave,
   onCancel,
   onProfileUpdate,
@@ -82,7 +81,7 @@ export default function EditProfileScreen({
   const [error, setError] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
-  const [isConfirmingDelete, setIsConfirmingDelete] = useState(initialAction === 'delete-account');
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState('');
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
@@ -91,7 +90,7 @@ export default function EditProfileScreen({
   const deleteInputRef = useRef(null);
   const wasConfirmingDeleteRef = useRef(false);
   const [currentUsername, setCurrentUsername] = useState(profile?.username ?? '');
-  const [isChangingUsername, setIsChangingUsername] = useState(initialAction === 'username');
+  const [isChangingUsername, setIsChangingUsername] = useState(false);
   const [newUsername, setNewUsername] = useState('');
   const [usernameError, setUsernameError] = useState('');
   const [usernameFormError, setUsernameFormError] = useState('');
@@ -412,7 +411,7 @@ export default function EditProfileScreen({
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <path d="m14.5 5-7 7 7 7M8 12h12" />
         </svg>
-        <span>Back to Profile Settings</span>
+        <span>Back to Home</span>
       </button>
       <div className="profile-layout edit-profile-layout">
         <header className="profile-intro edit-profile-intro">
