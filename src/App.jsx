@@ -3,6 +3,7 @@ import SplashScreen from './screens/SplashScreen.jsx';
 import LoadingScreen from './screens/LoadingScreen.jsx';
 import DOBScreen from './screens/DOBScreen.jsx';
 import ProfileScreen from './screens/ProfileScreen.jsx';
+import ProfileSettingsScreen from './screens/ProfileSettingsScreen.jsx';
 import EditProfileScreen from './screens/EditProfileScreen.jsx';
 import HomeScreen from './screens/HomeScreen.jsx';
 import FriendsScreen from './screens/FriendsScreen.jsx';
@@ -26,6 +27,7 @@ const SCREENS = {
   LOADING:  'loading',
   DOB:      'dob',
   PROFILE:  'profile',
+  PROFILE_SETTINGS: 'profile-settings',
   EDIT_PROFILE: 'edit-profile',
   HOME:     'home',
   FRIENDS:  'friends',
@@ -60,6 +62,7 @@ function getStartupErrorMessage(error) {
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState(SCREENS.SPLASH);
   const [playerProfile, setPlayerProfile] = useState(null);
+  const [profileEntryAction, setProfileEntryAction] = useState(null);
   const [startupStatus, setStartupStatus] = useState('idle');
   const [startupError, setStartupError] = useState(null);
   const [startupResult, setStartupResult] = useState(null);
@@ -148,7 +151,7 @@ export default function App() {
     openProfileCreation();
   }, [openProfileCreation, startupResult]);
 
-  const openEditProfile = useCallback(() => {
+  const openProfileSettings = useCallback(() => {
     if (!playerProfile) {
       const profile = getPlayerProfile();
       if (!profile) {
@@ -159,8 +162,28 @@ export default function App() {
       setPlayerProfile(addAvatarUrl(profile));
     }
 
-    setCurrentScreen(SCREENS.EDIT_PROFILE);
+    setCurrentScreen(SCREENS.PROFILE_SETTINGS);
   }, [openProfileCreation, playerProfile]);
+
+  const openEditProfile = useCallback(() => {
+    setProfileEntryAction(null);
+    setCurrentScreen(SCREENS.EDIT_PROFILE);
+  }, []);
+
+  const openUsernameChange = useCallback(() => {
+    setProfileEntryAction('username');
+    setCurrentScreen(SCREENS.EDIT_PROFILE);
+  }, []);
+
+  const openAccountDeletion = useCallback(() => {
+    setProfileEntryAction('delete-account');
+    setCurrentScreen(SCREENS.EDIT_PROFILE);
+  }, []);
+
+  const returnToProfileSettings = useCallback(() => {
+    setProfileEntryAction(null);
+    setCurrentScreen(SCREENS.PROFILE_SETTINGS);
+  }, []);
 
   const handleProfileUpdated = useCallback((profile) => {
     setPlayerProfile(addAvatarUrl(profile));
@@ -168,11 +191,13 @@ export default function App() {
 
   const handleProfileEditComplete = useCallback((profile) => {
     setPlayerProfile(addAvatarUrl(profile));
-    setCurrentScreen(SCREENS.HOME);
+    setProfileEntryAction(null);
+    setCurrentScreen(SCREENS.PROFILE_SETTINGS);
   }, []);
 
   const handleProfileCreationComplete = useCallback((profile) => {
     setPlayerProfile(addAvatarUrl(profile));
+    setProfileEntryAction(null);
     setCurrentScreen(SCREENS.HOME);
   }, []);
 
@@ -180,6 +205,7 @@ export default function App() {
      Date of birth and unrelated local preferences are intentionally preserved. */
   const returnToOnboarding = useCallback(() => {
     setPlayerProfile(null);
+    setProfileEntryAction(null);
     setStartupResult(null);
     setStartupStatus('idle');
     setStartupError(null);
@@ -191,6 +217,7 @@ export default function App() {
      player, then restart onboarding at the date-of-birth step. */
   const enterPostDeletionOnboarding = useCallback(() => {
     setPlayerProfile(null);
+    setProfileEntryAction(null);
     setStartupResult(null);
     setStartupStatus('idle');
     setStartupError(null);
@@ -251,12 +278,22 @@ export default function App() {
       {currentScreen === SCREENS.PROFILE && (
         <ProfileScreen onComplete={handleProfileCreationComplete} />
       )}
+      {currentScreen === SCREENS.PROFILE_SETTINGS && (
+        <ProfileSettingsScreen
+          profile={playerProfile}
+          onBack={returnHome}
+          onEditProfile={openEditProfile}
+          onChangeUsername={openUsernameChange}
+          onDeleteAccount={openAccountDeletion}
+        />
+      )}
       {currentScreen === SCREENS.EDIT_PROFILE && (
         <EditProfileScreen
           profile={playerProfile}
+          initialAction={profileEntryAction}
           onSave={handleProfileEditComplete}
           onProfileUpdate={handleProfileUpdated}
-          onCancel={returnHome}
+          onCancel={returnToProfileSettings}
           onSessionExpired={handleSessionExpired}
           onAccountDeleted={handleAccountDeleted}
           onAccountDeletionUnverified={handleAccountDeletionUnverified}
@@ -268,7 +305,7 @@ export default function App() {
         <HomeScreen
           onPlayWithFriends={openPlayWithFriends}
           onFriends={openFriends}
-          onEditProfile={openEditProfile}
+          onEditProfile={openProfileSettings}
           playerProfile={playerProfile}
         />
       )}

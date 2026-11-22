@@ -1,0 +1,243 @@
+.profile-settings-screen {
+  align-items: flex-start;
+}
+
+.profile-settings-layout {
+  grid-template-columns: minmax(190px, 0.7fr) minmax(0, 1.3fr);
+}
+
+.profile-settings-intro {
+  gap: clamp(8px, 1.4vh, 14px);
+}
+
+.profile-settings-back {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  left: max(16px, env(safe-area-inset-left));
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 7px 14px 7px 11px;
+  border: 1px solid rgba(255, 235, 222, 0.2);
+  border-radius: 12px;
+  color: rgba(255, 244, 234, 0.9);
+  background: rgba(255, 255, 255, 0.055);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    background var(--transition-fast);
+}
+
+.profile-settings-back svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.profile-settings-back:hover {
+  border-color: rgba(255, 217, 102, 0.42);
+  color: var(--color-gold-light);
+  background: rgba(240, 192, 64, 0.08);
+}
+
+.profile-settings-back:focus-visible,
+.profile-settings-card:focus-visible {
+  outline: 2px solid var(--color-gold-light);
+  outline-offset: 3px;
+}
+
+.profile-settings-panel {
+  gap: clamp(12px, 1.6vh, 18px);
+  align-self: center;
+}
+
+.profile-settings-summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid rgba(255, 217, 102, 0.2);
+  border-radius: 16px;
+  background:
+    radial-gradient(ellipse 75% 70% at 0% 0%, rgba(201, 63, 55, 0.13), transparent 100%),
+    rgba(14, 7, 12, 0.3);
+}
+
+.profile-settings-summary__avatar {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 68px;
+  height: 68px;
+  padding: 5px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 225, 178, 0.42);
+  border-radius: 18px;
+  background: linear-gradient(145deg, rgba(132, 43, 46, 0.78), rgba(38, 13, 22, 0.92));
+}
+
+.profile-settings-summary__avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.profile-settings-summary__identity {
+  min-width: 0;
+}
+
+.profile-settings-summary__identity h2 {
+  overflow: hidden;
+  color: var(--color-off-white);
+  font-size: clamp(1rem, 1.6vw, 1.25rem);
+  font-weight: 850;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-settings-summary__identity p {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+  color: var(--color-gold-light);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.profile-settings-nav {
+  display: grid;
+  gap: 9px;
+}
+
+.profile-settings-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  min-height: 68px;
+  padding: 12px 15px;
+  border: 1px solid rgba(255, 235, 222, 0.16);
+  border-radius: 14px;
+  color: var(--color-off-white);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.07), rgba(0, 0, 0, 0.12));
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.profile-settings-card:hover {
+  border-color: rgba(255, 217, 102, 0.42);
+  background: linear-gradient(145deg, rgba(240, 192, 64, 0.1), rgba(0, 0, 0, 0.12));
+}
+
+.profile-settings-card__copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.profile-settings-card__copy strong {
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.profile-settings-card__copy > span {
+  color: var(--color-text-secondary);
+  font-size: 0.76rem;
+  line-height: 1.35;
+}
+
+.profile-settings-card > svg {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: var(--color-gold-light);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.profile-settings-card--danger {
+  border-color: rgba(255, 112, 102, 0.32);
+  background:
+    radial-gradient(ellipse 80% 70% at 0% 0%, rgba(196, 42, 42, 0.14), transparent 100%),
+    rgba(30, 6, 10, 0.28);
+}
+
+.profile-settings-card--danger .profile-settings-card__copy strong {
+  color: #ffb7ad;
+}
+
+.profile-settings-card--danger > svg {
+  stroke: #ffb7ad;
+}
+
+.profile-settings-card--danger:hover {
+  border-color: rgba(255, 112, 102, 0.62);
+  background:
+    radial-gradient(ellipse 80% 70% at 0% 0%, rgba(196, 42, 42, 0.2), transparent 100%),
+    rgba(30, 6, 10, 0.38);
+}
+
+@media (max-width: 700px) and (orientation: portrait) {
+  .profile-settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .profile-settings-intro {
+    align-items: center;
+    text-align: center;
+  }
+
+  .profile-settings-panel {
+    align-self: stretch;
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .profile-settings-layout {
+    grid-template-columns: minmax(165px, 0.65fr) minmax(0, 1.35fr);
+    gap: clamp(14px, 2.5vw, 28px);
+  }
+
+  .profile-settings-summary {
+    gap: 10px;
+    padding: 9px;
+  }
+
+  .profile-settings-summary__avatar {
+    width: 54px;
+    height: 54px;
+    border-radius: 14px;
+  }
+
+  .profile-settings-panel {
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .profile-settings-card {
+    min-height: 54px;
+    padding-block: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .profile-settings-back,
+  .profile-settings-card {
+    transition: none;
+  }
+}
