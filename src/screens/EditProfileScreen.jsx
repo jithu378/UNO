@@ -101,6 +101,9 @@ export default function EditProfileScreen({
   const [usernameEligibility, setUsernameEligibility] = useState(null);
   const [isUpdatingUsername, setIsUpdatingUsername] = useState(false);
   const isUpdatingUsernameRef = useRef(false);
+  const usernameChangeButtonRef = useRef(null);
+  const usernameInputRef = useRef(null);
+  const wasChangingUsernameRef = useRef(false);
   const availabilityControllerRef = useRef(null);
 
   useEffect(() => {
@@ -115,6 +118,15 @@ export default function EditProfileScreen({
     }
     wasConfirmingDeleteRef.current = isConfirmingDelete;
   }, [isConfirmingDelete]);
+
+  useEffect(() => {
+    if (isChangingUsername) {
+      usernameInputRef.current?.focus();
+    } else if (wasChangingUsernameRef.current) {
+      usernameChangeButtonRef.current?.focus();
+    }
+    wasChangingUsernameRef.current = isChangingUsername;
+  }, [isChangingUsername]);
 
   useEffect(() => {
     const controller = createUsernameAvailabilityController({
@@ -254,6 +266,7 @@ export default function EditProfileScreen({
           ? 'Your username has been updated.'
           : 'Your username has been registered.',
       );
+      setIsChangingUsername(false);
       onProfileUpdate?.(updated);
     } catch (usernameUpdateError) {
       console.error('Unable to update the UMO username.', usernameUpdateError);
@@ -283,7 +296,7 @@ export default function EditProfileScreen({
   async function handleSubmit(event) {
     event.preventDefault();
 
-    if (isSavingRef.current || isUpdatingUsernameRef.current
+    if (isChangingUsername || isSavingRef.current || isUpdatingUsernameRef.current
       || isDeletingRef.current) {
       return;
     }
@@ -475,6 +488,7 @@ export default function EditProfileScreen({
                 aria-readonly="true"
               />
               <button
+                ref={usernameChangeButtonRef}
                 type="button"
                 className="edit-profile-username-change"
                 onClick={handleOpenUsernameChange}
@@ -485,6 +499,11 @@ export default function EditProfileScreen({
                 {hasUsername ? 'CHANGE USERNAME' : 'SET USERNAME'}
               </button>
             </div>
+            {usernameFeedback && (
+              <p className="username-change-success" aria-live="polite">
+                {usernameFeedback}
+              </p>
+            )}
           </div>
 
           {isChangingUsername && (
@@ -511,6 +530,7 @@ export default function EditProfileScreen({
                 <div className={`username-change-input${usernameError || hasAvailabilityError ? ' username-change-input--invalid' : ''}`}>
                   <span aria-hidden="true">@</span>
                   <input
+                    ref={usernameInputRef}
                     className={`profile-field__input${usernameError || hasAvailabilityError ? ' profile-field__input--invalid' : ''}`}
                     id="new-username"
                     type="text"
@@ -561,12 +581,6 @@ export default function EditProfileScreen({
                 </p>
               )}
 
-              {usernameFeedback && (
-                <p className="username-change-success" aria-live="polite">
-                  {usernameFeedback}
-                </p>
-              )}
-
               <div className="username-change-actions">
                 <button
                   type="button"
@@ -601,19 +615,21 @@ export default function EditProfileScreen({
             </p>
           )}
 
-          <div className="edit-profile-actions">
-            <button type="submit" className="profile-continue" disabled={isBusy}>
-              {isSaving ? 'Saving…' : 'Save Changes'}
-            </button>
-            <button
-              type="button"
-              className="edit-profile-cancel"
-              onClick={onCancel}
-              disabled={isBusy}
-            >
-              Cancel
-            </button>
-          </div>
+          {!isChangingUsername && (
+            <div className="edit-profile-actions">
+              <button type="submit" className="profile-continue" disabled={isBusy}>
+                {isSaving ? 'Saving…' : 'Save Changes'}
+              </button>
+              <button
+                type="button"
+                className="edit-profile-cancel"
+                onClick={onCancel}
+                disabled={isBusy}
+              >
+                Cancel
+              </button>
+            </div>
+          )}
 
           <section
             className="edit-profile-danger"
