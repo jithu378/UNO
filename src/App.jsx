@@ -186,10 +186,6 @@ export default function App() {
     setCurrentScreen(SCREENS.PROFILE);
   }, []);
 
-  const handleLoggedOut = useCallback(() => {
-    returnToOnboarding();
-  }, [returnToOnboarding]);
-
   /* A confirmed deletion removes the account itself, including its date of
      birth. Reset every startup value so stale state cannot restore the deleted
      player, then restart onboarding at the date-of-birth step. */
@@ -261,7 +257,6 @@ export default function App() {
           onSave={handleProfileEditComplete}
           onProfileUpdate={handleProfileUpdated}
           onCancel={returnHome}
-          onLoggedOut={handleLoggedOut}
           onSessionExpired={handleSessionExpired}
           onAccountDeleted={handleAccountDeleted}
           onAccountDeletionUnverified={handleAccountDeletionUnverified}

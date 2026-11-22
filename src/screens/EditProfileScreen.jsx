@@ -19,7 +19,6 @@ import {
 } from '../utils/usernameAvailability.js';
 import { getProfileUpdateErrors, savePlayerProfileChanges } from '../api/profile.js';
 import { isSessionExpiredError } from '../api/session.js';
-import { getLogoutErrorMessage, logoutCurrentDevice } from '../api/logout.js';
 import {
   ACCOUNT_DELETION_STATUS,
   deletePlayerAccount,
@@ -73,7 +72,6 @@ export default function EditProfileScreen({
   onSave,
   onCancel,
   onProfileUpdate,
-  onLoggedOut,
   onSessionExpired,
   onAccountDeleted,
   onAccountDeletionUnverified,
@@ -83,10 +81,6 @@ export default function EditProfileScreen({
   const [error, setError] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
-  const [isConfirmingLogout, setIsConfirmingLogout] = useState(false);
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
-  const [logoutError, setLogoutError] = useState('');
-  const isLoggingOutRef = useRef(false);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState('');
   const [isDeleting, setIsDeleting] = useState(false);
@@ -216,7 +210,7 @@ export default function EditProfileScreen({
 
   async function handleUsernameConfirm() {
     if (isUpdatingUsernameRef.current || isSavingRef.current
-      || isLoggingOutRef.current || isDeletingRef.current) {
+      || isDeletingRef.current) {
       return;
     }
 
@@ -290,7 +284,7 @@ export default function EditProfileScreen({
     event.preventDefault();
 
     if (isSavingRef.current || isUpdatingUsernameRef.current
-      || isLoggingOutRef.current || isDeletingRef.current) {
+      || isDeletingRef.current) {
       return;
     }
 
@@ -327,45 +321,7 @@ export default function EditProfileScreen({
     }
   }
 
-  const isBusy = isSaving || isUpdatingUsername || isLoggingOut || isDeleting;
-
-  function handleOpenLogout() {
-    if (isBusy) return;
-    setLogoutError('');
-    setIsConfirmingLogout(true);
-  }
-
-  function handleCancelLogout() {
-    if (isLoggingOutRef.current) return;
-    setLogoutError('');
-    setIsConfirmingLogout(false);
-  }
-
-  async function handleLogout() {
-    if (isLoggingOutRef.current || isSavingRef.current || isUpdatingUsernameRef.current
-      || isDeletingRef.current) {
-      return;
-    }
-
-    isLoggingOutRef.current = true;
-    setIsLoggingOut(true);
-    setLogoutError('');
-
-    try {
-      await logoutCurrentDevice();
-      onLoggedOut?.();
-    } catch (logoutRequestError) {
-      console.error('Unable to log out of the UMO session.', logoutRequestError);
-      if (isSessionExpiredError(logoutRequestError)) {
-        onSessionExpired?.();
-        return;
-      }
-      setLogoutError(getLogoutErrorMessage(logoutRequestError));
-    } finally {
-      isLoggingOutRef.current = false;
-      setIsLoggingOut(false);
-    }
-  }
+  const isBusy = isSaving || isUpdatingUsername || isDeleting;
 
   function handleOpenDelete() {
     if (isBusy) return;
@@ -387,8 +343,8 @@ export default function EditProfileScreen({
   }
 
   async function handleDeleteAccount() {
-    if (isDeletingRef.current || isSavingRef.current || isUpdatingUsernameRef.current
-      || isLoggingOutRef.current) {
+    if (isDeletingRef.current || isSavingRef.current
+      || isUpdatingUsernameRef.current) {
       return;
     }
     if (deleteConfirmation !== 'DELETE') return;
@@ -658,55 +614,6 @@ export default function EditProfileScreen({
               Cancel
             </button>
           </div>
-
-          <section className="edit-profile-session" aria-labelledby="edit-profile-session-title">
-            <h2 className="edit-profile-session__title" id="edit-profile-session-title">
-              Session
-            </h2>
-
-            {isConfirmingLogout ? (
-              <div className="edit-profile-logout-confirm">
-                <p>
-                  Log out of this device? Your player account stays saved on the server,
-                  but this device will return to player setup and you will need to create
-                  a player profile again.
-                </p>
-                <div className="edit-profile-session__actions">
-                  <button
-                    type="button"
-                    className="edit-profile-logout"
-                    onClick={handleLogout}
-                    disabled={isBusy}
-                  >
-                    {isLoggingOut ? 'Logging out…' : 'Log Out'}
-                  </button>
-                  <button
-                    type="button"
-                    className="edit-profile-cancel"
-                    onClick={handleCancelLogout}
-                    disabled={isBusy}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <button
-                type="button"
-                className="edit-profile-logout"
-                onClick={handleOpenLogout}
-                disabled={isBusy}
-              >
-                Log Out of This Device
-              </button>
-            )}
-
-            {logoutError && (
-              <p className="profile-error" role="alert">
-                {logoutError}
-              </p>
-            )}
-          </section>
 
           <section
             className="edit-profile-danger"
