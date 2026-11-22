@@ -347,6 +347,97 @@
   font-size: clamp(0.7rem, 1vw, 0.84rem);
 }
 
+.edit-profile-danger {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+  margin-top: 2px;
+  padding: clamp(10px, 1.1vw, 14px);
+  border: 1px solid rgba(255, 99, 92, 0.32);
+  border-radius: 14px;
+  background:
+    radial-gradient(ellipse 80% 70% at 0% 0%, rgba(196, 42, 42, 0.16), transparent 100%),
+    rgba(30, 6, 10, 0.32);
+}
+
+.edit-profile-danger__title {
+  color: #ffb7ad;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.edit-profile-danger__warning {
+  color: var(--color-text-secondary);
+  font-size: 0.76rem;
+  line-height: 1.4;
+}
+
+.edit-profile-danger__warning strong {
+  color: #ffd4ce;
+}
+
+.edit-profile-delete {
+  justify-self: start;
+  min-height: 46px;
+  padding: 9px 15px;
+  border: 1px solid rgba(255, 112, 102, 0.6);
+  border-radius: 12px;
+  color: #ffe3de;
+  background: linear-gradient(145deg, rgba(190, 45, 42, 0.7), rgba(115, 20, 24, 0.82));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  font: inherit;
+  font-size: clamp(0.7rem, 0.98vw, 0.82rem);
+  font-weight: 800;
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    border-color var(--transition-fast),
+    filter var(--transition-fast),
+    transform var(--transition-fast);
+}
+
+.edit-profile-delete:hover:not(:disabled) {
+  border-color: rgba(255, 145, 135, 0.9);
+  filter: brightness(1.08);
+}
+
+.edit-profile-delete:active:not(:disabled) {
+  transform: translateY(1px) scale(0.99);
+}
+
+.edit-profile-delete-confirm {
+  display: grid;
+  gap: 9px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 112, 102, 0.24);
+  border-radius: 12px;
+  background: rgba(120, 18, 22, 0.14);
+}
+
+.edit-profile-delete-hint {
+  color: var(--color-text-secondary);
+  font-size: 0.72rem;
+  line-height: 1.3;
+}
+
+.edit-profile-delete-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.65fr);
+  gap: 8px;
+}
+
+.edit-profile-delete-actions .edit-profile-delete,
+.edit-profile-delete-actions .edit-profile-cancel {
+  justify-self: stretch;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px;
+  font-size: clamp(0.68rem, 0.98vw, 0.8rem);
+}
+
 .edit-profile-cancel {
   min-width: 0;
   min-height: 48px;
@@ -378,7 +469,8 @@
 .edit-profile-back:focus-visible,
 .edit-profile-cancel:focus-visible,
 .edit-profile-username-change:focus-visible,
-.edit-profile-logout:focus-visible {
+.edit-profile-logout:focus-visible,
+.edit-profile-delete:focus-visible {
   outline: 2px solid var(--color-gold-light);
   outline-offset: 3px;
 }
@@ -387,6 +479,7 @@
 .edit-profile-username-change:disabled,
 .edit-profile-cancel:disabled,
 .edit-profile-logout:disabled,
+.edit-profile-delete:disabled,
 .edit-profile-actions .profile-continue:disabled,
 .username-change-actions .profile-continue:disabled {
   opacity: 0.58;
@@ -460,6 +553,15 @@
   .edit-profile-session__title {
     font-size: 0.66rem;
   }
+
+  .edit-profile-danger {
+    gap: 7px;
+    padding: 9px 10px;
+  }
+
+  .edit-profile-danger__warning {
+    font-size: 0.7rem;
+  }
 }
 
 @media (max-width: 700px) and (orientation: portrait) {
@@ -523,12 +625,14 @@
   .edit-profile-back,
   .edit-profile-username-change,
   .edit-profile-cancel,
-  .edit-profile-logout {
+  .edit-profile-logout,
+  .edit-profile-delete {
     transition: none;
   }
 
   .edit-profile-cancel:active,
-  .edit-profile-logout:active {
+  .edit-profile-logout:active,
+  .edit-profile-delete:active {
     transform: none;
   }
 }

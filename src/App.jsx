@@ -190,6 +190,27 @@ export default function App() {
     returnToOnboarding();
   }, [returnToOnboarding]);
 
+  /* A confirmed deletion removes the account itself, including its date of
+     birth. Reset every startup value so stale state cannot restore the deleted
+     player, then restart onboarding at the date-of-birth step. */
+  const enterPostDeletionOnboarding = useCallback(() => {
+    setPlayerProfile(null);
+    setStartupResult(null);
+    setStartupStatus('idle');
+    setStartupError(null);
+    setCurrentScreen(SCREENS.DOB);
+  }, []);
+
+  const handleAccountDeleted = useCallback(() => {
+    enterPostDeletionOnboarding();
+  }, [enterPostDeletionOnboarding]);
+
+  /* A terminal 401/403 means deletion was not confirmed. Local account data has
+     already been cleared, so return to onboarding without claiming success. */
+  const handleAccountDeletionUnverified = useCallback(() => {
+    enterPostDeletionOnboarding();
+  }, [enterPostDeletionOnboarding]);
+
   const handleSessionExpired = useCallback(() => {
     // The session is already unusable, so clear the stale profile immediately.
     clearCachedPlayerProfile();
@@ -242,6 +263,8 @@ export default function App() {
           onCancel={returnHome}
           onLoggedOut={handleLoggedOut}
           onSessionExpired={handleSessionExpired}
+          onAccountDeleted={handleAccountDeleted}
+          onAccountDeletionUnverified={handleAccountDeletionUnverified}
         />
       )}
       {currentScreen === SCREENS.HOME && (

@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { once } from 'node:events';
 import express from 'express';
-import { createPlayerRouter } from '../src/routes/player.routes.js';
+import {
+  ACCOUNT_DELETE_LIMIT_PER_HOUR,
+  createPlayerRouter,
+} from '../src/routes/player.routes.js';
 import { createUsernameRouter } from '../src/routes/username.routes.js';
 import { createPlayerService } from '../src/services/player.service.js';
 import { createApp } from '../src/app.js';
@@ -54,6 +57,7 @@ function createFakeService(overrides = {}) {
     updateProfile: [],
     registerUsername: [],
     changeUsername: [],
+    deleteAccount: [],
     checkUsernameAvailability: [],
   };
 
@@ -83,6 +87,11 @@ function createFakeService(overrides = {}) {
       if (overrides.changeError) throw overrides.changeError;
       return overrides.changeResult ?? fakePlayer({ username });
     },
+    async deleteAccount(playerObjectId) {
+      calls.deleteAccount.push(playerObjectId);
+      if (overrides.deleteError) throw overrides.deleteError;
+      return overrides.deleteResult ?? { deleted: true, sessionsRevoked: 1 };
+    },
     async checkUsernameAvailability(username) {
       calls.checkUsernameAvailability.push(username);
       if (overrides.availabilityError) throw overrides.availabilityError;
@@ -99,6 +108,7 @@ function buildApp({
   rateLimiterFactory = passThrough,
   createLimit,
   usernameLimit,
+  deleteLimit,
   availabilityLimit,
 } = {}) {
   const sessionResolver = (req, _res, next) => {
@@ -116,6 +126,7 @@ function buildApp({
     rateLimiterFactory,
     createLimit,
     usernameLimit,
+    deleteLimit,
   }));
   app.use('/api/v1/usernames', createUsernameRouter({
     service,
@@ -156,6 +167,13 @@ async function withServer(config, run) {
 
 function baseUrl(server) {
   return `http://127.0.0.1:${server.address().port}`;
+}
+
+function getSetCookie(response) {
+  if (typeof response.headers.getSetCookie === 'function') {
+    return response.headers.getSetCookie().join('\n');
+  }
+  return response.headers.get('set-cookie') ?? '';
 }
 
 test('POST /api/v1/players creates an account from the anonymous session', async () => {
@@ -438,6 +456,89 @@ test('PATCH /api/v1/players/me rejects restricted fields and empty updates', asy
   });
 });
 
+test('DELETE /api/v1/players/me deletes only the authenticated player and clears the cookie', async () => {
+  const { service, calls } = createFakeService();
+
+  await withServer({ service, auth: PLAYER_AUTH }, async (server) => {
+    const response = await fetch(`${baseUrl(server)}/api/v1/players/me`, {
+      method: 'DELETE',
+      headers: {
+        'content-type': 'application/json',
+        cookie: 'umo_session=raw-session-token',
+      },
+      // A client-supplied identifier must never choose the account.
+      body: JSON.stringify({ playerId: `UMO-${'B'.repeat(32)}`, _id: 'other-player' }),
+    });
+
+    assert.equal(response.status, 204);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(calls.deleteAccount, ['player-1']);
+
+    const cookie = getSetCookie(response);
+    assert.match(cookie, /umo_session=;/);
+    assert.match(cookie, /Expires=Thu, 01 Jan 1970 00:00:00 GMT/);
+    assert.match(cookie, /Path=\//i);
+  });
+});
+
+test('DELETE /api/v1/players/me requires a player session', async () => {
+  const missing = createFakeService();
+  await withServer({ service: missing.service, auth: null }, async (server) => {
+    const response = await fetch(`${baseUrl(server)}/api/v1/players/me`, { method: 'DELETE' });
+    assert.equal(response.status, 401);
+    assert.equal((await response.json()).error.code, 'SESSION_REQUIRED');
+    assert.equal(missing.calls.deleteAccount.length, 0);
+  });
+
+  const anonymous = createFakeService();
+  await withServer({ service: anonymous.service, auth: ANONYMOUS_AUTH }, async (server) => {
+    const response = await fetch(`${baseUrl(server)}/api/v1/players/me`, { method: 'DELETE' });
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).error.code, 'ACCOUNT_REQUIRED');
+    assert.equal(anonymous.calls.deleteAccount.length, 0);
+  });
+});
+
+test('DELETE /api/v1/players/me never clears the cookie when deletion fails', async () => {
+  const { service, calls } = createFakeService({
+    deleteError: new AppError(500, 'INTERNAL_ERROR', 'The account could not be deleted.'),
+  });
+
+  await withServer({ service, auth: PLAYER_AUTH }, async (server) => {
+    const response = await fetch(`${baseUrl(server)}/api/v1/players/me`, { method: 'DELETE' });
+
+    assert.equal(response.status, 500);
+    assert.equal((await response.json()).error.code, 'INTERNAL_ERROR');
+    assert.equal(calls.deleteAccount.length, 1);
+    assert.doesNotMatch(getSetCookie(response), /Expires=Thu, 01 Jan 1970/);
+  });
+});
+
+test('account deletion defaults to five attempts per hour', () => {
+  assert.equal(ACCOUNT_DELETE_LIMIT_PER_HOUR, 5);
+});
+
+test('account deletion is rate limited per IP', async () => {
+  const { service } = createFakeService();
+
+  await withServer({
+    service,
+    auth: PLAYER_AUTH,
+    rateLimiterFactory: createRateLimiter,
+    deleteLimit: 2,
+  }, async (server) => {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const response = await fetch(`${baseUrl(server)}/api/v1/players/me`, { method: 'DELETE' });
+      assert.equal(response.status, 204);
+    }
+
+    const limited = await fetch(`${baseUrl(server)}/api/v1/players/me`, { method: 'DELETE' });
+    assert.equal(limited.status, 429);
+    assert.equal((await limited.json()).error.code, 'RATE_LIMITED');
+    assert.ok(Number(limited.headers.get('retry-after')) >= 1);
+  });
+});
+
 test('POST /api/v1/players/me/username registers an initial username', async () => {
   const { service, calls } = createFakeService();
 
@@ -639,6 +740,11 @@ test('player and username routes are mounted under /api/v1', async () => {
     assert.equal(availability.status, 503);
     assert.equal((await availability.json()).error.code, 'DATABASE_UNAVAILABLE');
 
+    // The deletion route is mounted and still fails closed when the database is down.
+    const deletion = await fetch(`${base}/api/v1/players/me`, { method: 'DELETE' });
+    assert.equal(deletion.status, 503);
+    assert.equal((await deletion.json()).error.code, 'DATABASE_UNAVAILABLE');
+
     // Global CSRF still protects the new state-changing route.
     const crossSite = await fetch(`${base}/api/v1/players`, {
       method: 'POST',
@@ -650,6 +756,13 @@ test('player and username routes are mounted under /api/v1', async () => {
     });
     assert.equal(crossSite.status, 403);
     assert.equal((await crossSite.json()).error.code, 'ORIGIN_NOT_ALLOWED');
+
+    const crossSiteDelete = await fetch(`${base}/api/v1/players/me`, {
+      method: 'DELETE',
+      headers: { origin: 'https://evil.example.com' },
+    });
+    assert.equal(crossSiteDelete.status, 403);
+    assert.equal((await crossSiteDelete.json()).error.code, 'ORIGIN_NOT_ALLOWED');
   } finally {
     await closeServer(server);
   }

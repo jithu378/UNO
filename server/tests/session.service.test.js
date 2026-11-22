@@ -16,6 +16,7 @@ function createFakeModel(overrides = {}) {
     findOne: [],
     deleteOne: [],
     deleteMany: [],
+    deleteManyOptions: [],
     findOneAndUpdate: [],
     updateOne: [],
   };
@@ -34,8 +35,9 @@ function createFakeModel(overrides = {}) {
       calls.deleteOne.push(filter);
       return { deletedCount: 0 };
     },
-    async deleteMany(filter) {
+    async deleteMany(filter, options) {
       calls.deleteMany.push(filter);
+      calls.deleteManyOptions.push(options);
       return { deletedCount: 0 };
     },
     async findOneAndUpdate(filter, update, options) {
@@ -181,17 +183,37 @@ test('revokeSession deletes only the matching session document', async () => {
 });
 
 test('revokeAllSessions targets only sessions for the player', async () => {
-  const model = createFakeModel({ deleteMany: async (filter) => {
+  const model = createFakeModel({ deleteMany: async (filter, options) => {
     model.calls.deleteMany.push(filter);
+    model.calls.deleteManyOptions.push(options);
     return { deletedCount: 3 };
   } });
   const service = createSessionService({ SessionModel: model, now });
 
   assert.equal(await service.revokeAllSessions('player-1'), 3);
   assert.deepEqual(model.calls.deleteMany[0], { playerObjectId: 'player-1' });
+  // Logout-all keeps its existing non-transactional behavior.
+  assert.equal(model.calls.deleteManyOptions[0], undefined);
 
   assert.equal(await service.revokeAllSessions(null), 0);
   assert.equal(model.calls.deleteMany.length, 1);
+});
+
+test('revokeAllSessions forwards a transaction session when provided', async () => {
+  const model = createFakeModel({ deleteMany: async (filter, options) => {
+    model.calls.deleteMany.push(filter);
+    model.calls.deleteManyOptions.push(options);
+    return { deletedCount: 2 };
+  } });
+  const service = createSessionService({ SessionModel: model, now });
+  const dbSession = { id: 'transaction-1' };
+
+  assert.equal(
+    await service.revokeAllSessions('player-1', { dbSession }),
+    2,
+  );
+  assert.deepEqual(model.calls.deleteMany[0], { playerObjectId: 'player-1' });
+  assert.deepEqual(model.calls.deleteManyOptions[0], { session: dbSession });
 });
 
 test('bindSessionToPlayer binds an anonymous session once and clears its expiry', async () => {

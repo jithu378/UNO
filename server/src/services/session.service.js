@@ -72,11 +72,17 @@ export function createSessionService({ SessionModel = Session, now = () => new D
   /**
    * Revokes every session linked to a player. Player records and statistics are
    * never touched.
+   *
+   * Pass `dbSession` to run the deletion inside a transaction, so account
+   * deletion can revoke every session and remove the player atomically.
    */
-  async function revokeAllSessions(playerObjectId) {
+  async function revokeAllSessions(playerObjectId, { dbSession } = {}) {
     if (!playerObjectId) return 0;
 
-    const result = await SessionModel.deleteMany({ playerObjectId });
+    const result = await SessionModel.deleteMany(
+      { playerObjectId },
+      dbSession ? { session: dbSession } : undefined,
+    );
     return result?.deletedCount ?? 0;
   }
 

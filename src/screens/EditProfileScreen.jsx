@@ -21,6 +21,11 @@ import { getProfileUpdateErrors, savePlayerProfileChanges } from '../api/profile
 import { isSessionExpiredError } from '../api/session.js';
 import { getLogoutErrorMessage, logoutCurrentDevice } from '../api/logout.js';
 import {
+  ACCOUNT_DELETION_STATUS,
+  deletePlayerAccount,
+  getAccountDeletionErrorMessage,
+} from '../api/deleteAccount.js';
+import {
   checkUsernameAvailability,
   getUsernameAvailabilityErrorMessage,
   getUsernameChangeEligibility,
@@ -70,6 +75,8 @@ export default function EditProfileScreen({
   onProfileUpdate,
   onLoggedOut,
   onSessionExpired,
+  onAccountDeleted,
+  onAccountDeletionUnverified,
 }) {
   const [displayName, setDisplayName] = useState(profile?.displayName ?? '');
   const [selectedAvatarId, setSelectedAvatarId] = useState(profile?.avatarId ?? '');
@@ -80,6 +87,14 @@ export default function EditProfileScreen({
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState('');
   const isLoggingOutRef = useRef(false);
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+  const [deleteConfirmation, setDeleteConfirmation] = useState('');
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+  const isDeletingRef = useRef(false);
+  const deleteOpenButtonRef = useRef(null);
+  const deleteInputRef = useRef(null);
+  const wasConfirmingDeleteRef = useRef(false);
   const [currentUsername, setCurrentUsername] = useState(profile?.username ?? '');
   const [isChangingUsername, setIsChangingUsername] = useState(false);
   const [newUsername, setNewUsername] = useState('');
@@ -97,6 +112,15 @@ export default function EditProfileScreen({
   useEffect(() => {
     setCurrentUsername(profile?.username ?? '');
   }, [profile?.username]);
+
+  useEffect(() => {
+    if (isConfirmingDelete) {
+      deleteInputRef.current?.focus();
+    } else if (wasConfirmingDeleteRef.current) {
+      deleteOpenButtonRef.current?.focus();
+    }
+    wasConfirmingDeleteRef.current = isConfirmingDelete;
+  }, [isConfirmingDelete]);
 
   useEffect(() => {
     const controller = createUsernameAvailabilityController({
@@ -191,7 +215,10 @@ export default function EditProfileScreen({
   }
 
   async function handleUsernameConfirm() {
-    if (isUpdatingUsernameRef.current || isSavingRef.current) return;
+    if (isUpdatingUsernameRef.current || isSavingRef.current
+      || isLoggingOutRef.current || isDeletingRef.current) {
+      return;
+    }
 
     const validation = validateUsername(newUsername);
     if (!validation.valid) {
@@ -262,7 +289,10 @@ export default function EditProfileScreen({
   async function handleSubmit(event) {
     event.preventDefault();
 
-    if (isSavingRef.current || isUpdatingUsernameRef.current) return;
+    if (isSavingRef.current || isUpdatingUsernameRef.current
+      || isLoggingOutRef.current || isDeletingRef.current) {
+      return;
+    }
 
     const validation = validateProfileDraft({
       displayName,
@@ -297,7 +327,7 @@ export default function EditProfileScreen({
     }
   }
 
-  const isBusy = isSaving || isUpdatingUsername || isLoggingOut;
+  const isBusy = isSaving || isUpdatingUsername || isLoggingOut || isDeleting;
 
   function handleOpenLogout() {
     if (isBusy) return;
@@ -312,7 +342,10 @@ export default function EditProfileScreen({
   }
 
   async function handleLogout() {
-    if (isLoggingOutRef.current || isSavingRef.current || isUpdatingUsernameRef.current) return;
+    if (isLoggingOutRef.current || isSavingRef.current || isUpdatingUsernameRef.current
+      || isDeletingRef.current) {
+      return;
+    }
 
     isLoggingOutRef.current = true;
     setIsLoggingOut(true);
@@ -334,6 +367,59 @@ export default function EditProfileScreen({
     }
   }
 
+  function handleOpenDelete() {
+    if (isBusy) return;
+    setDeleteError('');
+    setDeleteConfirmation('');
+    setIsConfirmingDelete(true);
+  }
+
+  function handleCancelDelete() {
+    if (isDeletingRef.current) return;
+    setDeleteError('');
+    setDeleteConfirmation('');
+    setIsConfirmingDelete(false);
+  }
+
+  function handleDeleteConfirmationChange(event) {
+    setDeleteConfirmation(event.target.value);
+    if (deleteError) setDeleteError('');
+  }
+
+  async function handleDeleteAccount() {
+    if (isDeletingRef.current || isSavingRef.current || isUpdatingUsernameRef.current
+      || isLoggingOutRef.current) {
+      return;
+    }
+    if (deleteConfirmation !== 'DELETE') return;
+
+    isDeletingRef.current = true;
+    setIsDeleting(true);
+    setDeleteError('');
+
+    try {
+      const result = await deletePlayerAccount();
+
+      if (result.status === ACCOUNT_DELETION_STATUS.DELETED) {
+        onAccountDeleted?.();
+        return;
+      }
+
+      // The session can no longer prove ownership, so local account data has
+      // been cleared. Return to onboarding without claiming the account was
+      // deleted.
+      onAccountDeletionUnverified?.();
+    } catch (deletionError) {
+      console.error('Unable to delete the UMO player account.', deletionError);
+      // Retryable failure: the account still exists, so keep every field and
+      // confirmation value intact for a corrected retry.
+      setDeleteError(getAccountDeletionErrorMessage(deletionError));
+    } finally {
+      isDeletingRef.current = false;
+      setIsDeleting(false);
+    }
+  }
+
   const displayNameErrorId = error?.field === 'displayName' ? 'edit-profile-display-name-error' : undefined;
   const selectedAvatarUrl = getProfileAvatarUrl(selectedAvatarId);
   const availabilityFeedback = getAvailabilityFeedback(usernameAvailability, currentUsername);
@@ -341,6 +427,8 @@ export default function EditProfileScreen({
   const hasAvailabilityError = usernameAvailability.status === 'invalid'
     || usernameAvailability.status === USERNAME_AVAILABILITY_STATUS.UNAVAILABLE;
   const hasUsername = Boolean(normalizeUsername(currentUsername));
+  // Exact, case-sensitive match: "delete" or "Delete" must never unlock this.
+  const deleteMatches = deleteConfirmation === 'DELETE';
 
   return (
     <main className="profile-screen edit-profile-screen" aria-labelledby="edit-profile-title">
@@ -617,6 +705,99 @@ export default function EditProfileScreen({
               <p className="profile-error" role="alert">
                 {logoutError}
               </p>
+            )}
+          </section>
+
+          <section
+            className="edit-profile-danger"
+            aria-labelledby="edit-profile-danger-title"
+            aria-busy={isDeleting}
+          >
+            <h2 className="edit-profile-danger__title" id="edit-profile-danger-title">
+              Danger Zone
+            </h2>
+            <p className="edit-profile-danger__warning" id="edit-profile-danger-warning">
+              Deleting your account is permanent. Your player profile, date of birth,
+              and every session on every device will be erased.
+              {hasUsername ? (
+                <> Your username <strong>@{currentUsername}</strong> is released
+                  immediately and may be claimed by another player.</>
+              ) : (
+                ' Any username you set is released immediately and may be claimed by another player.'
+              )}
+              {' '}This cannot be undone.
+            </p>
+
+            {isConfirmingDelete ? (
+              <div className="edit-profile-delete-confirm">
+                <div className="profile-field">
+                  <label className="profile-field__label" htmlFor="account-delete-confirmation">
+                    Type DELETE to confirm
+                  </label>
+                  <input
+                    ref={deleteInputRef}
+                    className={`profile-field__input${deleteError ? ' profile-field__input--invalid' : ''}`}
+                    id="account-delete-confirmation"
+                    type="text"
+                    name="deleteConfirmation"
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck="false"
+                    value={deleteConfirmation}
+                    onChange={handleDeleteConfirmationChange}
+                    onKeyDown={event => {
+                      // Enter must not submit the surrounding profile form.
+                      if (event.key === 'Enter') event.preventDefault();
+                    }}
+                    maxLength={12}
+                    aria-invalid={Boolean(deleteError)}
+                    aria-describedby={`edit-profile-delete-hint${deleteError ? ' edit-profile-delete-error' : ''}`}
+                    disabled={isDeleting}
+                  />
+                  <p className="edit-profile-delete-hint" id="edit-profile-delete-hint">
+                    Use capital letters. The final button unlocks only for an exact match.
+                  </p>
+                </div>
+
+                {deleteError && (
+                  <p className="profile-error" id="edit-profile-delete-error" role="alert">
+                    {deleteError}
+                  </p>
+                )}
+
+                <div className="edit-profile-delete-actions">
+                  <button
+                    type="button"
+                    className="edit-profile-delete"
+                    onClick={handleDeleteAccount}
+                    disabled={!deleteMatches || isBusy}
+                    aria-busy={isDeleting}
+                    aria-describedby="edit-profile-danger-warning edit-profile-delete-hint"
+                  >
+                    {isDeleting ? 'Deleting account…' : 'Delete My Account Permanently'}
+                  </button>
+                  <button
+                    type="button"
+                    className="edit-profile-cancel"
+                    onClick={handleCancelDelete}
+                    disabled={isDeleting}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                ref={deleteOpenButtonRef}
+                type="button"
+                className="edit-profile-delete"
+                onClick={handleOpenDelete}
+                disabled={isBusy}
+                aria-describedby="edit-profile-danger-warning"
+              >
+                Delete Account
+              </button>
             )}
           </section>
         </form>

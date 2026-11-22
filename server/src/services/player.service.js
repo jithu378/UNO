@@ -23,6 +23,10 @@ function sessionInvalidError() {
   );
 }
 
+function sessionRequiredError() {
+  return new AppError(401, 'SESSION_REQUIRED', 'A valid session is required.');
+}
+
 function usernameTakenError() {
   return new AppError(409, 'USERNAME_TAKEN', 'That username is already taken.');
 }
@@ -275,6 +279,36 @@ export function createPlayerService({
     );
   }
 
+  /**
+   * Permanently deletes an authenticated player.
+   *
+   * The player's sessions and the player document are removed in one MongoDB
+   * transaction. There is deliberately no non-transactional fallback: a
+   * partially deleted account would be worse than a hard failure. The player is
+   * identified only by the authenticated session's `_id`; no client-supplied
+   * identifier is accepted.
+   *
+   * A player document that is already missing is not an error. Its sessions are
+   * still revoked, and the operation remains safe to repeat after a retry.
+   */
+  async function deleteAccount(playerObjectId) {
+    if (!playerObjectId) throw sessionRequiredError();
+
+    return runInTransaction(async (dbSession) => {
+      const sessionsRevoked = await sessions.revokeAllSessions(playerObjectId, { dbSession });
+
+      const result = await PlayerModel.deleteOne(
+        { _id: playerObjectId },
+        { session: dbSession },
+      );
+
+      return {
+        deleted: (result?.deletedCount ?? 0) > 0,
+        sessionsRevoked,
+      };
+    });
+  }
+
   /** Advisory availability check; the unique index remains authoritative. */
   async function checkUsernameAvailability(username) {
     const existing = await PlayerModel.exists({ username });
@@ -287,6 +321,7 @@ export function createPlayerService({
     updateProfile,
     registerUsername,
     changeUsername,
+    deleteAccount,
     checkUsernameAvailability,
   };
 }

@@ -11,14 +11,24 @@ const AVATAR_ID = PLAYER_AVATAR_IDS[0];
 const NOW = new Date('2026-06-01T12:00:00.000Z');
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-function createFakeSessions({ bindResult = { _id: 'session-1' }, bindError } = {}) {
-  const calls = { bind: [] };
+function createFakeSessions({
+  bindResult = { _id: 'session-1' },
+  bindError,
+  revokeAllResult = 3,
+  revokeAllError,
+} = {}) {
+  const calls = { bind: [], revokeAll: [] };
   return {
     calls,
     async bindSessionToPlayer(token, playerId, options) {
       calls.bind.push({ token, playerId, options });
       if (bindError) throw bindError;
       return bindResult;
+    },
+    async revokeAllSessions(playerObjectId, options) {
+      calls.revokeAll.push({ playerObjectId, options });
+      if (revokeAllError) throw revokeAllError;
+      return revokeAllResult;
     },
   };
 }
@@ -31,6 +41,7 @@ function createFakePlayerModel(overrides = {}) {
     findByIdProjection: [],
     findOneAndUpdate: [],
     exists: [],
+    deleteOne: [],
   };
 
   const model = {
@@ -39,6 +50,8 @@ function createFakePlayerModel(overrides = {}) {
     findOneAndUpdateResult: null,
     findOneAndUpdateError: null,
     existsResult: null,
+    deleteOneResult: { deletedCount: 1 },
+    deleteOneError: null,
 
     createAccount(fields) {
       calls.createAccount.push(fields);
@@ -74,6 +87,12 @@ function createFakePlayerModel(overrides = {}) {
     async exists(filter) {
       calls.exists.push(filter);
       return model.existsResult;
+    },
+
+    async deleteOne(filter, options) {
+      calls.deleteOne.push({ filter, options });
+      if (model.deleteOneError) throw model.deleteOneError;
+      return model.deleteOneResult;
     },
   };
 
@@ -553,5 +572,111 @@ test('username availability is advisory and never reveals ownership', async () =
   assert.deepEqual(harness.model.calls.exists, [
     { username: 'free_name' },
     { username: 'taken_name' },
+  ]);
+});
+
+test('deleteAccount revokes sessions and deletes the player in one transaction', async () => {
+  const harness = createHarness();
+
+  const result = await harness.service.deleteAccount('player-1');
+
+  assert.deepEqual(result, { deleted: true, sessionsRevoked: 3 });
+  assert.equal(harness.transactionCount, 1);
+  assert.equal(harness.committed, true);
+
+  const [{ playerObjectId, options: sessionOptions }] = harness.sessions.calls.revokeAll;
+  assert.equal(playerObjectId, 'player-1');
+  assert.ok(sessionOptions.dbSession);
+
+  const [{ filter, options: playerOptions }] = harness.model.calls.deleteOne;
+  assert.deepEqual(filter, { _id: 'player-1' });
+  assert.equal(playerOptions.session, sessionOptions.dbSession);
+});
+
+test('deleteAccount rejects a missing player identity before opening a transaction', async () => {
+  const harness = createHarness();
+
+  for (const value of [null, undefined, '']) {
+    await assert.rejects(
+      () => harness.service.deleteAccount(value),
+      (error) => {
+        assert.equal(error.statusCode, 401);
+        assert.equal(error.code, 'SESSION_REQUIRED');
+        return true;
+      },
+    );
+  }
+
+  assert.equal(harness.transactionCount, 0);
+  assert.equal(harness.sessions.calls.revokeAll.length, 0);
+  assert.equal(harness.model.calls.deleteOne.length, 0);
+});
+
+test('deleteAccount rolls back when session revocation fails', async () => {
+  const harness = createHarness({
+    sessions: { revokeAllError: new Error('session revocation failed') },
+  });
+
+  await assert.rejects(
+    () => harness.service.deleteAccount('player-1'),
+    /session revocation failed/,
+  );
+
+  assert.equal(harness.committed, false);
+  assert.equal(harness.sessions.calls.revokeAll.length, 1);
+  assert.equal(harness.model.calls.deleteOne.length, 0);
+});
+
+test('deleteAccount rolls back when player deletion fails', async () => {
+  const harness = createHarness();
+  harness.model.deleteOneError = new Error('player deletion failed');
+
+  await assert.rejects(
+    () => harness.service.deleteAccount('player-1'),
+    /player deletion failed/,
+  );
+
+  assert.equal(harness.committed, false);
+  assert.equal(harness.sessions.calls.revokeAll.length, 1);
+  assert.equal(harness.model.calls.deleteOne.length, 1);
+});
+
+test('deleteAccount treats an already-missing player document as success', async () => {
+  const harness = createHarness();
+  harness.model.deleteOneResult = { deletedCount: 0 };
+
+  const result = await harness.service.deleteAccount('player-1');
+
+  assert.deepEqual(result, { deleted: false, sessionsRevoked: 3 });
+  assert.equal(harness.committed, true);
+  assert.equal(harness.sessions.calls.revokeAll.length, 1);
+});
+
+test('deleteAccount remains safe when a transaction callback is retried', async () => {
+  const model = createFakePlayerModel();
+  const sessions = createFakeSessions();
+  let transactionCount = 0;
+
+  const service = createPlayerService({
+    PlayerModel: model,
+    sessions,
+    now: () => NOW,
+    runInTransaction: async (work) => {
+      transactionCount += 1;
+      const dbSession = { id: 'tx-retry' };
+      await work(dbSession);
+      return work(dbSession);
+    },
+  });
+
+  const result = await service.deleteAccount('player-1');
+
+  assert.deepEqual(result, { deleted: true, sessionsRevoked: 3 });
+  assert.equal(transactionCount, 1);
+  assert.equal(sessions.calls.revokeAll.length, 2);
+  assert.equal(model.calls.deleteOne.length, 2);
+  assert.deepEqual(model.calls.deleteOne.map(call => call.filter), [
+    { _id: 'player-1' },
+    { _id: 'player-1' },
   ]);
 });
